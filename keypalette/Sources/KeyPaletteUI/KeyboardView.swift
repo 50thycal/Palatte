@@ -33,6 +33,18 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private var rowViews: [[KeyView]] = []
     private var rowDefs: [[KeyDef]] = []
 
+    /// Key morph (docs/KEY_MORPH.md): invisible, language-biased tap targets between
+    /// letter keys. The keys never move; `hitTest` asks the model which letter a touch meant.
+    private let morph: KeyMorphController
+    private var letterViews: [Character: KeyView] = [:]
+    private var letterOf: [ObjectIdentifier: Character] = [:]
+
+    /// The "Adaptive keys" setting.
+    public var keyMorph: KeyMorphSetting {
+        get { morph.setting }
+        set { morph.setting = newValue }
+    }
+
     // MARK: Sizing
 
     /// The height the keyboard wants, for the host to constrain itself to.
@@ -62,10 +74,12 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         self.brain = brain
         self.profiles = list
         self.activeProfileIndex = index
+        self.morph = KeyMorphController(engine: brain.engine)
         super.init(frame: .zero, inputViewStyle: .keyboard)
         allowsSelfSizing = true
         backgroundColor = Theme.background
         brain.activate(list[index])
+        morph.warm() // activating a profile clears the letter cache
 
         addSubview(bar)
         chip.titleLabel?.font = .systemFont(ofSize: 18)
@@ -93,6 +107,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         profiles = list.isEmpty ? [.plain] : list
         activeProfileIndex = profiles.firstIndex { $0.id == activeID } ?? 0
         brain.activate(profiles[activeProfileIndex])
+        profileDidChange()
         rebuild()
         refresh()
     }
@@ -105,6 +120,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         (hotkeyViews + rowViews.flatMap { $0 }).forEach { $0.removeFromSuperview() }
         hotkeyViews = []
         rowViews = []
+        letterViews = [:]
+        letterOf = [:]
+        morph.lettersLayer = currentLayer == .letters
 
         let accent = Theme.color(hex: activeProfile.colorHex, fallback: .systemBlue)
         chip.setTitle(activeProfile.icon, for: .normal)
@@ -129,6 +147,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 let k = makeKey(def)
                 addSubview(k)
                 views.append(k)
+                if currentLayer == .letters, let ch = def.char, ch.count == 1, let c = ch.first, c.isLetter {
+                    letterViews[c] = k
+                    letterOf[ObjectIdentifier(k)] = c
+                }
             }
             rowViews.append(views)
         }
@@ -176,6 +198,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
             if let alt = def.alt, letters { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
+            if letters, let c = ch.first, ch.count == 1 {
+                // Held but not lifted yet: a fast typist's next finger lands before this
+                // one lifts, and its prior should already include this letter
+                k.onPress = { [weak self] in self?.morph.letterDown(c) }
+            }
         }
         let press = k.onPress
         k.onPress = {
@@ -231,6 +258,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: m.rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
             y += m.rowH + m.gap
         }
+        morph.setKeys(letterViews.map { c, v in
+            let f = v.frame
+            return KeyTarget(char: c, rect: KTRect(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)))
+        })
     }
 
     private func layoutRow(_ views: [KeyView], widths: [Double], y: CGFloat, height: CGFloat, left: CGFloat, width: CGFloat, gap: CGFloat) {
@@ -265,6 +296,12 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             let d = dx * dx + dy * dy
             if d < bestDistance { bestDistance = d; best = k }
         }
+        // Between two letter keys, the next-letter prior can move the boundary a little
+        // (never the middle of a key, never into or out of an action key)
+        if let b = best, letterOf[ObjectIdentifier(b)] != nil,
+           let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] {
+            return v
+        }
         return best ?? super.hitTest(point, with: event)
     }
 
@@ -286,7 +323,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // the keys show capitals while shift is on: show lowercase again
             if currentLayer == .letters { rebuild() }
         }
-        afterEdit()
+        afterEdit(.letter)
     }
 
     private func space() {
@@ -310,7 +347,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         let edit = brain.session.backspace(before: host.contextBefore)
         host.perform(edit)
         if let w = edit.learned { host.didLearn(w) }
-        afterEdit()
+        afterEdit(.backspace)
     }
 
     private func run(insert: String?, action: String?) {
@@ -336,9 +373,22 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         rebuild()
     }
 
-    private func afterEdit() {
+    private enum EditKind { case letter, backspace, other }
+
+    private func afterEdit(_ kind: EditKind = .other) {
         updateAutoShift()
         refreshSuggestions()
+        switch kind {
+        case .letter: morph.letterTyped(before: before)
+        case .backspace: morph.didBackspace(before: before)
+        case .other: morph.textChanged(before: before)
+        }
+    }
+
+    /// A new profile has new words and phrases: a new prior.
+    private func profileDidChange() {
+        morph.warm()
+        morph.textChanged(before: before)
     }
 
     private func updateAutoShift() {
@@ -358,6 +408,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     public func refresh() {
         updateAutoShift()
         refreshSuggestions()
+        morph.textIsLanguage = host?.textIsLanguage ?? true
+        morph.refresh(before: before)
     }
 
     private func refreshSuggestions() {
@@ -389,6 +441,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         guard profiles.count > 1 else { return }
         activeProfileIndex = (activeProfileIndex + 1) % profiles.count
         brain.activate(profiles[activeProfileIndex])
+        profileDidChange()
         rebuild()
         refresh()
         onProfileChanged?(profiles[activeProfileIndex])

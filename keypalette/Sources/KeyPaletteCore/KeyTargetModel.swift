@@ -79,14 +79,15 @@ public struct KeyResolution: Equatable, Sendable {
 
 public enum KeyTargetModel {
     /// The key under (or nearest to) a point: plain geometry, with gaps between keys
-    /// given to the nearest key so no tap is ever lost.
+    /// given to the nearest key so no tap is ever lost. Distances are in the rectangles'
+    /// own units, the same rule as `KeyboardView.hitTest`, so the two always agree.
     public static func geometricKey(x: Double, y: Double, keys: [KeyTarget]) -> KeyTarget? {
         var best: KeyTarget?
         var bestD = Double.infinity
         for k in keys {
             if k.rect.contains(x, y) { return k }
             let g = k.rect.gap(x, y)
-            let d = (g.dx / k.rect.w) * (g.dx / k.rect.w) + (g.dy / k.rect.h) * (g.dy / k.rect.h)
+            let d = g.dx * g.dx + g.dy * g.dy
             if d < bestD { bestD = d; best = k }
         }
         return best

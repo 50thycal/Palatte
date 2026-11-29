@@ -127,7 +127,7 @@ tested yet:
    the App Group `group.com.appfarm.keypalette`, then a TestFlight pipeline).
 2. Long-press accents, swipe-down case change, swipe-left word delete, key preview
    bubbles, learned tap aim (all exist in Palate Keys). Adaptive tap targets
-   ("key morph"): see `docs/KEY_MORPH.md`; the model is in Core, not yet wired in.
+   ("key morph"): see `docs/KEY_MORPH.md`; phase 1 is built (Setup › Adaptive keys).
 3. Edit the phrase model by hand; import and export profiles from inside the app
    (import exists; export doesn't); a game exporting its own.
 4. A bigger dictionary, other languages.

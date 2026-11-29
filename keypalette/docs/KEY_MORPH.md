@@ -7,9 +7,10 @@ every key always types that key. Ship it behind a setting that is on by default 
 on-device test below shows a win. Personalised aim (the rest of (d)) comes in phase 3,
 and a subtle visual cue (c) is a later experiment, not the default.
 
-The model is `Sources/KeyPaletteCore/KeyTargetModel.swift`, tested in
-`Tests/KeyPaletteCoreTests/KeyTargetModelTests.swift`. It is pure Swift. It is not
-yet wired into the keyboard view (see [Integration](#integration-phase-1)).
+The model is `Sources/KeyPaletteCore/KeyTargetModel.swift`, and the per-keystroke state
+(the prior, held keys, the off-rules) is in `KeyMorphController.swift`. Both are pure
+Swift, tested on Linux. Phase 1 is wired into the keyboard (see
+[Integration](#integration-phase-1-built)).
 
 ## The idea
 
@@ -119,11 +120,16 @@ applied at **half strength** (`wordStartStrength` 0.5). Mid-word priors (after "
 - Numbers and symbols layers.
 - **The tap right after a backspace.** The person is re-aiming on purpose, so trust the
   finger. (The view sets the prior to empty for one tap.)
-- Fields whose traits say text is not language: `keyboardType` URL, email, number pad,
-  ASCII-capable with autocorrect off, and `autocorrectionType == .no`. Code, usernames
-  and IDs. Secure fields don't use custom keyboards at all.
+- Fields whose keyboard type says the text is not language: URL, email, and the number
+  and phone pads. Secure fields don't use custom keyboards at all. The field's
+  `autocorrectionType` is *not* used: Key Palette's own autocorrect ignores it too,
+  and some apps turn it off in fields where people write ordinary text.
 - Trackpad drags, swipe-ups and holds: these decide on movement, not the touch-down
-  point, so they use the key the touch began on, which `resolve` chose.
+  point, so they use the key the touch began on, which `resolve` chose. The pop-up key
+  preview shows the chosen key, so an override is visible as the letter you meant.
+- **Rollover:** fast typists press the next key before the last one lifts. A letter
+  that is held but not yet typed is added to the context for the next touch
+  (`letterDown`), so the second finger after "q" already gets the "u" bias.
 
 ## Parameters and defaults (`KeyMorphParameters`)
 
@@ -165,36 +171,36 @@ is optimistic in two ways: the noise is centred on the key, with no systematic o
 (phase 3's job), and the test words are common dictionary words. The phone test below
 is the real judge.
 
-**Latency budget** (< 16 ms per keystroke): `resolve` is one pass over 26 keys,
-about 0.006 ms in a debug build on Linux (10k resolves in about 60 ms). `LetterPrior`
-runs once per edit, *after* the keystroke is committed, not on the touch path. It reads
-the cached `nextLetterProbs` and costs a few ms mid-word in a debug build. The
-word-start prior scans the whole dictionary once, and is then cached. **Memory:** the
+**Latency budget** (< 16 ms per keystroke), measured in a release build on Linux:
+`resolve` (on the touch path) takes 0.00015 ms. `LetterPrior` runs once per edit, after
+the keystroke is committed, and takes 0.2 ms mid-word. The word-start prior scans the
+whole dictionary (8.4 ms cold), so it is computed when the keyboard loads and after a
+profile switch (`warm()`), and the letter cache keeps it when it evicts. **Memory:** the
 letter cache is capped at 500 prefixes (a few hundred KB); the offsets are 26 × 3
 numbers. Both are negligible against the ~48 MB extension limit.
 
-## Integration (phase 1)
+## Integration (phase 1, built)
 
-The view files are being changed in another session, so this is the hook, not a diff.
+1. **Touches are routed by the model.** `KeyboardView.hitTest` already gives every
+   touch to the nearest key (no dead space). When that key is a letter, it asks
+   `KeyMorphController.resolve` and returns the chosen letter's `KeyView`. That key gets
+   the whole touch sequence, so swipe-up, hold, the pop-up preview and the colours all
+   keep working. Action keys and hotkeys are never involved.
+2. **The prior is fresh.** `afterEdit` tells the controller what happened: a letter
+   (`letterTyped`, which keeps any other held keys pending), a backspace
+   (`didBackspace`: the next tap is literal), or anything else (`textChanged`).
+   `refresh()` (`textDidChange`, selection moves) only recomputes if the text really
+   changed.
+3. **Key rectangles** are rebuilt from the letter key frames in `layoutSubviews()`.
+4. **Setting:** Setup tab › Typing › Adaptive keys: Off / Gentle (default) / Strong
+   (reach 0.3 × 0.2). It is stored in the App Group defaults
+   (`ProfileStore.keyMorph`), read by the keyboard each time it appears, and also
+   applied to the in-app playground.
+5. **Field types:** `KeyboardHost.textIsLanguage` (the extension checks
+   `keyboardType`).
 
-1. **Route touches by the model.** Letter `KeyView`s each handle their own touches. The
-   least invasive hook is `hitTest(_:with:)` on the view that holds the letter rows:
-   when the point is over a letter key (or a gap between letters), return the `KeyView`
-   that `KeyTargetModel.resolve` picks. Everything else (swipe-up, hold, trackpad,
-   colour) keeps working, because the chosen key gets the whole touch sequence. Gaps
-   resolve to the nearest key, so the row `gap` stops being dead space. Coordinate this
-   with the hit-testing work in progress.
-2. **Keep the prior fresh.** In `afterEdit()` (and on `textDidChange`), compute
-   `LetterPrior.compute(engine: brain.engine, before: before)` and store it. Set it to
-   empty after a backspace, on the numbers and symbols layers, and in fields whose
-   traits say "not language".
-3. **Key rectangles.** Build `[KeyTarget]` from the letter key frames in
-   `layoutSubviews()`, in the hit-test view's coordinates. Rebuild them only on layout.
-4. **Setting.** Add "Adaptive keys: Off / Gentle / Strong" to the app's settings
-   (strength 0 / 1.0 reach 0.2 / 1.0 reach 0.3). Store it in the extension's defaults,
-   which need no Full Access.
-5. **Debug overlay (playground only).** Tint each key by `KeyTargetModel.emphasis` so
-   the owner can see what the model thinks. This is never shown in the real keyboard.
+Not yet built: the debug overlay (tint keys by `KeyTargetModel.emphasis`, playground
+only) moves to phase 2 with the measurement build.
 
 ## Measuring it
 
@@ -232,10 +238,9 @@ no Full Access and no network.
 
 ## Phased plan
 
-1. **Phase 1, an afternoon:** wire `KeyTargetModel` into hit-testing (after the other
-   session's hit-testing change lands), with gaps to the nearest key, the prior from
-   `LetterPrior`, the off-rules above, and the Off / Gentle / Strong setting. Ship to
-   TestFlight. Phase 1 has no visible change.
+1. **Phase 1 (built):** `KeyTargetModel` is wired into hit-testing, with gaps to the
+   nearest key, the prior from `LetterPrior`, the off-rules above, rollover, and the
+   Off / Gentle / Strong setting. Phase 1 has no visible change, apart from the setting.
 2. **Phase 2, the measurement build:** the playground typing test, `KeyMorphStats` in
    the keyboard, and the debug overlay. Run the blind A/B and pick the defaults.
 3. **Phase 3, personal aim:** learn `TouchOffsets` from taps that survive (not deleted

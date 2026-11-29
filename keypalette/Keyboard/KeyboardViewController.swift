@@ -26,6 +26,17 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
 
+    /// Key morph steps aside where the text isn't language: web addresses, email
+    /// addresses and numbers must be typed exactly.
+    var textIsLanguage: Bool {
+        switch textDocumentProxy.keyboardType ?? .default {
+        case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation:
+            return false
+        default:
+            return true
+        }
+    }
+
     func switchKeyboard() {
         advanceToNextInputMode()
     }
@@ -44,6 +55,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         brain.engine.learned = Set(store.learnedWords())
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
+        kb.keyMorph = store.keyMorph
         kb.host = self
         kb.onProfileChanged = { [weak self] p in
             self?.store.activeProfileID = p.id
@@ -59,6 +71,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         ])
         keyboard = kb
         updateHeight()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // The setting may have changed in the app since the keyboard last showed
+        keyboard?.keyMorph = store.keyMorph
+        keyboard?.refresh()
     }
 
     override func viewWillLayoutSubviews() {

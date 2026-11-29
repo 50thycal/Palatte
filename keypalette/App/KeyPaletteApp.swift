@@ -16,6 +16,10 @@ struct KeyPaletteApp: App {
 final class AppModel: ObservableObject {
     @Published var profiles: [Profile] = []
     let store = ProfileStore.shared()
+    /// "Adaptive keys" (key morph): stored where the keyboard extension reads it
+    @Published var keyMorph: KeyMorphSetting = .default {
+        didSet { store.keyMorph = keyMorph }
+    }
     let words: [String]
     /// The language engine, for building profiles from text (loaded when first needed)
     lazy var engine = LanguageEngine(words: words)
@@ -31,6 +35,7 @@ final class AppModel: ObservableObject {
         if let dir = Bundle.main.url(forResource: "profiles", withExtension: nil, subdirectory: "Data") {
             store.installMissing(from: dir)
         }
+        keyMorph = store.keyMorph
         reload()
     }
 
