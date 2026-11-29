@@ -169,6 +169,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.configure(text: "⌫", style: .action, accessibilityLabel: "Delete")
                 k.onPress = { [weak self] in self?.backspace() }
                 k.onRepeat = { [weak self] in self?.backspace() }
+                k.onWordDelete = { [weak self] in self?.deleteWord() }
             case .space:
                 k.configure(text: "space", style: .letter, fontSize: 16)
                 k.onTap = { [weak self] in self?.space() }
@@ -198,6 +199,26 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
             if let alt = def.alt, letters { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
+            if letters, ch.first?.isLetter == true {
+                // Swipe down types the opposite case of a tap: a capital, or a lowercase
+                // letter while shift is on. Read when the swipe happens, like the taps.
+                k.downProvider = { [weak self] in
+                    guard let self, self.currentLayer == .letters else { return nil }
+                    return self.shift == .off ? ch.uppercased() : ch
+                }
+                k.onDown = { [weak self] in
+                    guard let self else { return }
+                    self.typeCharacter(self.shift == .off ? ch.uppercased() : ch)
+                }
+            }
+            if letters, !Accents.variants(for: ch).isEmpty {
+                // Case is read when the key is held, not when the keys were drawn
+                k.accentsProvider = { [weak self] in
+                    guard let self, self.currentLayer == .letters else { return [] }
+                    return Accents.variants(for: ch, uppercase: self.shift != .off)
+                }
+                k.onAccent = { [weak self] a in self?.typeCharacter(a) }
+            }
             if letters, let c = ch.first, ch.count == 1 {
                 // Held but not lifted yet: a fast typist's next finger lands before this
                 // one lifts, and its prior should already include this letter
@@ -342,11 +363,34 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         afterEdit()
     }
 
+    /// With text selected, delete takes the selection away: the system deletes it for one
+    /// `deleteBackward`. The engine can't be asked: with everything selected there is no
+    /// text before the caret, so it would think there is nothing to delete.
+    private func deleteSelection() -> Bool {
+        guard let host, host.hasSelection else { return false }
+        host.perform(Edit(delete: 1))
+        brain.session.noteExternalInsert()
+        afterEdit()
+        return true
+    }
+
     private func backspace() {
         guard let host else { return }
+        if deleteSelection() { return }
         let edit = brain.session.backspace(before: host.contextBefore)
         host.perform(edit)
         if let w = edit.learned { host.didLearn(w) }
+        afterEdit(.backspace)
+    }
+
+    /// Delete the last word (swipe left on delete, or holding it a while).
+    private func deleteWord() {
+        guard let host else { return }
+        if deleteSelection() { return }
+        let n = WordDelete.count(before: host.contextBefore)
+        guard n > 0 else { return }
+        host.perform(Edit(delete: n))
+        brain.session.noteExternalInsert()
         afterEdit(.backspace)
     }
 

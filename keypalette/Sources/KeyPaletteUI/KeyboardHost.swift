@@ -17,10 +17,13 @@ public protocol KeyboardHost: AnyObject {
     /// False where the text isn't language (URL, email and number fields): key morph
     /// then leaves every tap to plain geometry.
     var textIsLanguage: Bool { get }
+    /// Text is selected (the system shows no text before the caret when everything is selected).
+    var hasSelection: Bool { get }
 }
 
 public extension KeyboardHost {
     func didLearn(_ word: String) {}
     var textIsLanguage: Bool { true }
+    var hasSelection: Bool { false }
 }
 #endif

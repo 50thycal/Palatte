@@ -14,6 +14,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     var contextBefore: String { textDocumentProxy.documentContextBeforeInput ?? "" }
     var contextAfter: String { textDocumentProxy.documentContextAfterInput ?? "" }
     var showsGlobeKey: Bool { needsInputModeSwitchKey }
+    var hasSelection: Bool { textDocumentProxy.selectedText?.isEmpty == false }
 
     func perform(_ edit: Edit) {
         for _ in 0..<edit.delete { textDocumentProxy.deleteBackward() }

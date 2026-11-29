@@ -9,6 +9,13 @@ name: Key Palette TestFlight
 
 on:
   workflow_dispatch:
+  # Every merge to the default branch that touches the keyboard uploads a new build,
+  # so updates reach TestFlight without anyone starting this by hand.
+  push:
+    branches: [claude/build-palate-app-jAX5x]
+    paths:
+      - 'keypalette/**'
+      - '.github/workflows/keypalette-testflight.yml'
 
 concurrency:
   group: keypalette-testflight
