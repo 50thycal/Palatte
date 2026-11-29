@@ -246,6 +246,28 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
     }
 
+    // MARK: Touch targets
+
+    /// No dead space: a touch anywhere in the key area belongs to the nearest key, so
+    /// the gaps between keys (and the edges) still type instead of dropping the tap.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let keys = hotkeyViews + rowViews.flatMap { $0 }
+        guard bounds.contains(point), !isHidden, isUserInteractionEnabled,
+              let top = keys.map({ $0.frame.minY }).min(), point.y >= top - 3 else {
+            return super.hitTest(point, with: event)
+        }
+        var best: KeyView?
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for k in keys {
+            let f = k.frame
+            let dx = max(f.minX - point.x, 0, point.x - f.maxX)
+            let dy = max(f.minY - point.y, 0, point.y - f.maxY)
+            let d = dx * dx + dy * dy
+            if d < bestDistance { bestDistance = d; best = k }
+        }
+        return best ?? super.hitTest(point, with: event)
+    }
+
     // MARK: Typing
 
     private var before: String { host?.contextBefore ?? "" }
