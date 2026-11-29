@@ -6,7 +6,7 @@ import UIKit
 final class KeyView: UIView {
     enum Style { case letter, action, hot, plain }
 
-    private enum Mode { case tap, alt, hold, trackpad, repeating }
+    private enum Mode { case tap, alt, hold, trackpad, repeating, accents, wordSwipe }
 
     var onPress: (() -> Void)?
     var onTap: (() -> Void)?
@@ -16,6 +16,12 @@ final class KeyView: UIView {
     var onTrackpad: ((Int) -> Void)?
     /// Called repeatedly while held (backspace).
     var onRepeat: (() -> Void)?
+    /// Delete a word: swiping left on the delete key, and holding it for a while.
+    var onWordDelete: (() -> Void)?
+    /// The accented letters to offer while a letter key is held (empty: none).
+    var accentsProvider: (() -> [String])?
+    /// An accented letter was picked from the strip.
+    var onAccent: ((String) -> Void)?
 
     private let label = UILabel()
     private let altLabel = UILabel()
@@ -31,7 +37,16 @@ final class KeyView: UIView {
     /// The enlarged preview of the key being pressed (letter keys only)
     private var bubble: UIView?
     private var bubbleLabel: UILabel?
+    /// The strip of accented letters shown while a letter key is held
+    private var strip: UIView?
+    private var stripCells: [UILabel] = []
+    private var stripChoices: [String] = []
+    private var stripSelected = 0
+    private var wordAnchor: CGFloat = 0
+    private var repeatTicks = 0
 
+    static let wordSwipeStart: CGFloat = 26
+    static let wordSwipeStep: CGFloat = 34
     static let swipeUp: CGFloat = 22
     static let trackpadStart: CGFloat = 10
     static let trackpadStep: CGFloat = 9
@@ -113,6 +128,8 @@ final class KeyView: UIView {
             holdTimer = Timer.scheduledTimer(withTimeInterval: 0.42, repeats: false) { [weak self] _ in self?.beginRepeating() }
         } else if hasHold {
             holdTimer = Timer.scheduledTimer(withTimeInterval: 0.38, repeats: false) { [weak self] _ in self?.fireHold() }
+        } else if accentsProvider != nil {
+            holdTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in self?.fireAccents() }
         }
     }
 
@@ -138,6 +155,29 @@ final class KeyView: UIView {
             return
         }
 
+        if mode == .accents {
+            if let strip { updateStripSelection(at: t.location(in: strip)) }
+            return
+        }
+
+        if onWordDelete != nil {
+            // Swiping left on delete removes whole words, one more per step further
+            if mode == .tap || mode == .repeating, dx < -Self.wordSwipeStart {
+                mode = .wordSwipe
+                holdTimer?.invalidate()
+                repeatTimer?.invalidate()
+                wordAnchor = p.x
+                onWordDelete?()
+            } else if mode == .wordSwipe {
+                let steps = Int((wordAnchor - p.x) / Self.wordSwipeStep)
+                if steps > 0 {
+                    for _ in 0..<steps { onWordDelete?() }
+                    wordAnchor -= CGFloat(steps) * Self.wordSwipeStep
+                }
+            }
+            return
+        }
+
         guard hasAlt, mode == .tap || mode == .alt else { return }
         if dy < -Self.swipeUp && abs(dy) > abs(dx) {
             if mode != .alt {
@@ -155,11 +195,13 @@ final class KeyView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let finished = mode
+        let picked = finished == .accents && stripSelected < stripChoices.count ? stripChoices[stripSelected] : nil
         cleanup()
         switch finished {
         case .tap: onTap?()
         case .alt: onAlt?()
-        case .hold, .trackpad, .repeating: break
+        case .accents: if let picked { onAccent?(picked) }
+        case .hold, .trackpad, .repeating, .wordSwipe: break
         }
     }
 
@@ -176,6 +218,7 @@ final class KeyView: UIView {
         altLabel.font = .systemFont(ofSize: style == .hot ? 9 : 10)
         mode = .tap
         hideBubble()
+        hideStrip()
     }
 
     // MARK: Key preview
@@ -254,7 +297,95 @@ final class KeyView: UIView {
     private func beginRepeating() {
         guard mode == .tap else { return }
         mode = .repeating
-        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in self?.onRepeat?() }
+        repeatTicks = 0
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.repeatTicks += 1
+            // Held a while: speed up from letters to whole words, like the system keyboard
+            if self.repeatTicks == 16, self.onWordDelete != nil {
+                self.repeatTimer?.invalidate()
+                self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in self?.onWordDelete?() }
+                self.onWordDelete?()
+            } else {
+                self.onRepeat?()
+            }
+        }
+    }
+
+    // MARK: Accents strip
+
+    /// Holding a letter key opens a strip of its accented letters above it: slide to one
+    /// and lift to type it. The first accent starts over the key.
+    private func fireAccents() {
+        guard mode == .tap, let host = superview, let list = accentsProvider?(), !list.isEmpty else { return }
+        mode = .accents
+        hideBubble()
+        let key = convert(bounds, to: host)
+        let rightHalf = key.midX > host.bounds.width / 2
+        // On the right half the strip grows leftwards, with the first accent still over the key
+        let choices = rightHalf ? Array(list.reversed()) : list
+        stripChoices = choices
+        let cellW: CGFloat = 38
+        let h = min(max(key.height, 34), max(key.minY - 4, 34))
+        let w = cellW * CGFloat(choices.count)
+        var x = rightHalf ? key.maxX - w : key.minX
+        x = min(max(x, 2), host.bounds.width - w - 2)
+        let v = UIView(frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h))
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = Theme.bubble
+        v.layer.cornerRadius = 8
+        v.layer.shadowColor = UIColor.black.cgColor
+        v.layer.shadowOpacity = 0.35
+        v.layer.shadowRadius = 4
+        v.layer.shadowOffset = CGSize(width: 0, height: 2)
+        stripCells = []
+        for (i, c) in choices.enumerated() {
+            let l = UILabel(frame: CGRect(x: CGFloat(i) * cellW + 2, y: 2, width: cellW - 4, height: h - 4))
+            l.text = c
+            l.textAlignment = .center
+            l.font = .systemFont(ofSize: 22)
+            l.textColor = Theme.text
+            l.layer.cornerRadius = 6
+            l.layer.masksToBounds = true
+            v.addSubview(l)
+            stripCells.append(l)
+        }
+        host.addSubview(v)
+        strip = v
+        v.alpha = 0
+        v.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        UIView.animate(withDuration: 0.12, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction]) {
+            v.alpha = 1
+            v.transform = .identity
+        }
+        // Start on the accent over the key
+        let overKey = rightHalf ? choices.count - 1 : 0
+        select(overKey)
+    }
+
+    private func updateStripSelection(at p: CGPoint) {
+        guard let strip, !stripCells.isEmpty else { return }
+        let w = strip.bounds.width / CGFloat(stripCells.count)
+        select(min(max(Int(p.x / w), 0), stripCells.count - 1))
+    }
+
+    private func select(_ i: Int) {
+        stripSelected = i
+        for (n, l) in stripCells.enumerated() {
+            l.backgroundColor = n == i ? accent : .clear
+            l.textColor = n == i ? .white : Theme.text
+        }
+    }
+
+    private func hideStrip() {
+        guard let v = strip else { return }
+        strip = nil
+        stripCells = []
+        stripChoices = []
+        UIView.animate(withDuration: 0.08, delay: 0, options: [.allowUserInteraction]) {
+            v.alpha = 0
+        } completion: { _ in v.removeFromSuperview() }
     }
 }
 #endif
