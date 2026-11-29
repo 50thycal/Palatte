@@ -6,7 +6,7 @@ import UIKit
 final class KeyView: UIView {
     enum Style { case letter, action, hot, plain }
 
-    private enum Mode { case tap, alt, hold, trackpad, repeating, accents, wordSwipe }
+    private enum Mode { case tap, alt, down, hold, trackpad, repeating, accents, wordSwipe }
 
     var onPress: (() -> Void)?
     var onTap: (() -> Void)?
@@ -22,6 +22,9 @@ final class KeyView: UIView {
     var accentsProvider: (() -> [String])?
     /// An accented letter was picked from the strip.
     var onAccent: ((String) -> Void)?
+    /// What swiping down types (the opposite case of a tap), read when the swipe starts; nil: no swipe down.
+    var downProvider: (() -> String?)?
+    var onDown: (() -> Void)?
 
     private let label = UILabel()
     private let altLabel = UILabel()
@@ -48,6 +51,8 @@ final class KeyView: UIView {
     static let wordSwipeStart: CGFloat = 26
     static let wordSwipeStep: CGFloat = 34
     static let swipeUp: CGFloat = 22
+    /// A little longer than swipe up: fast typing drags downwards by accident more often
+    static let swipeDown: CGFloat = 26
     static let trackpadStart: CGFloat = 10
     static let trackpadStep: CGFloat = 9
 
@@ -178,6 +183,21 @@ final class KeyView: UIView {
             return
         }
 
+        if downProvider != nil, mode == .tap || mode == .down {
+            if dy > Self.swipeDown && abs(dy) > abs(dx) {
+                if mode != .down, let text = downProvider?() {
+                    mode = .down
+                    holdTimer?.invalidate()
+                    morphBubble(to: text, highlighted: true)
+                }
+                return
+            } else if mode == .down && dy < Self.swipeDown / 2 {
+                mode = .tap
+                morphBubble(to: label.text, highlighted: false)
+            }
+            if mode == .down { return }
+        }
+
         guard hasAlt, mode == .tap || mode == .alt else { return }
         if dy < -Self.swipeUp && abs(dy) > abs(dx) {
             if mode != .alt {
@@ -200,6 +220,7 @@ final class KeyView: UIView {
         switch finished {
         case .tap: onTap?()
         case .alt: onAlt?()
+        case .down: onDown?()
         case .accents: if let picked { onAccent?(picked) }
         case .hold, .trackpad, .repeating, .wordSwipe: break
         }
@@ -262,15 +283,19 @@ final class KeyView: UIView {
 
     /// Swiping up turns the pop-up into the alternate character (and back).
     private func morphBubble(toAlt: Bool) {
+        morphBubble(to: toAlt ? (altLabel.text ?? label.text) : label.text, highlighted: toAlt)
+    }
+
+    /// The pop-up changes to another character (swipe up or down) with a small bounce.
+    private func morphBubble(to text: String?, highlighted: Bool) {
         guard let v = bubble, let l = bubbleLabel else { return }
-        let text = toAlt ? (altLabel.text ?? label.text) : label.text
         l.text = text
-        v.backgroundColor = toAlt ? accent : Theme.bubble
-        l.textColor = toAlt ? .white : Theme.text
+        v.backgroundColor = highlighted ? accent : Theme.bubble
+        l.textColor = highlighted ? .white : Theme.text
         v.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
         UIView.animate(withDuration: 0.12, delay: 0, usingSpringWithDamping: 0.5, initialSpringVelocity: 0,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
-            v.transform = toAlt ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
+            v.transform = highlighted ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
         }
     }
 

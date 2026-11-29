@@ -199,6 +199,18 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
             if let alt = def.alt, letters { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
+            if letters, ch.first?.isLetter == true {
+                // Swipe down types the opposite case of a tap: a capital, or a lowercase
+                // letter while shift is on. Read when the swipe happens, like the taps.
+                k.downProvider = { [weak self] in
+                    guard let self, self.currentLayer == .letters else { return nil }
+                    return self.shift == .off ? ch.uppercased() : ch
+                }
+                k.onDown = { [weak self] in
+                    guard let self else { return }
+                    self.typeCharacter(self.shift == .off ? ch.uppercased() : ch)
+                }
+            }
             if letters, !Accents.variants(for: ch).isEmpty {
                 // Case is read when the key is held, not when the keys were drawn
                 k.accentsProvider = { [weak self] in
