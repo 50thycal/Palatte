@@ -13,6 +13,7 @@ public final class ProfileStore {
 
     private static let activeKey = "activeProfile"
     private static let learnedKey = "learnedWords"
+    private static let keyMorphKey = "keyMorph"
     private static let maxLearned = 500
 
     public init(directory: URL, defaults: UserDefaults = .standard) {
@@ -84,6 +85,12 @@ public final class ProfileStore {
     public var activeProfileID: String? {
         get { defaults.string(forKey: Self.activeKey) }
         set { defaults.set(newValue, forKey: Self.activeKey) }
+    }
+
+    /// The "Adaptive keys" setting (key morph). The app writes it, the keyboard reads it.
+    public var keyMorph: KeyMorphSetting {
+        get { defaults.string(forKey: Self.keyMorphKey).flatMap(KeyMorphSetting.init(rawValue:)) ?? .default }
+        set { defaults.set(newValue.rawValue, forKey: Self.keyMorphKey) }
     }
 
     // MARK: Learned words

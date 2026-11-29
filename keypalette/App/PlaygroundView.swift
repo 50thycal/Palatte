@@ -36,6 +36,7 @@ struct PlaygroundTextView: UIViewRepresentable {
         let brain = Brain(words: model.words)
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: model.store.activeProfileID)
         kb.onProfileChanged = { [model] p in model.store.activeProfileID = p.id }
+        kb.keyMorph = model.keyMorph
         context.coordinator.textView = tv
         kb.host = context.coordinator
         kb.frame = CGRect(x: 0, y: 0, width: 0, height: KeyboardView.preferredHeight(compact: false, hasHotkeys: kb.hasHotkeys))
@@ -49,6 +50,7 @@ struct PlaygroundTextView: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         let profiles = [Profile.plain] + model.profiles
         context.coordinator.keyboard?.setProfiles(profiles, activeID: model.store.activeProfileID)
+        context.coordinator.keyboard?.keyMorph = model.keyMorph
     }
 
     /// Lets the keyboard edit a UITextView the way it edits a text field through the proxy.

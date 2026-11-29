@@ -1,4 +1,5 @@
 import SwiftUI
+import KeyPaletteCore
 
 struct RootView: View {
     var body: some View {
@@ -14,6 +15,8 @@ struct RootView: View {
 }
 
 struct SetupView: View {
+    @EnvironmentObject var model: AppModel
+
     var body: some View {
         NavigationStack {
             List {
@@ -25,6 +28,11 @@ struct SetupView: View {
                 Section {
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+                Section(header: Text("Typing"), footer: Text("Adaptive keys: when a letter is very likely next (u after q), a tap near its edge types it. The keys don't move, and the middle of every key always types that key. Strong reaches a little further. Off in web address, email and number fields.")) {
+                    Picker("Adaptive keys", selection: $model.keyMorph) {
+                        ForEach(KeyMorphSetting.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                 }
                 Section("Good to know") {

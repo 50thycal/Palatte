@@ -14,9 +14,13 @@ public protocol KeyboardHost: AnyObject {
     func switchKeyboard()
     /// The person un-corrected a word: it is theirs from now on.
     func didLearn(_ word: String)
+    /// False where the text isn't language (URL, email and number fields): key morph
+    /// then leaves every tap to plain geometry.
+    var textIsLanguage: Bool { get }
 }
 
 public extension KeyboardHost {
     func didLearn(_ word: String) {}
+    var textIsLanguage: Bool { true }
 }
 #endif

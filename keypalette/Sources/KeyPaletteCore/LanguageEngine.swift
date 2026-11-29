@@ -247,7 +247,12 @@ public final class LanguageEngine {
         for (w, c) in personal where w.hasPrefix(p) { add(w, 0.02 * log(1 + c)) }
         var probs: [Character: Double] = [:]
         if total > 0 { for (ch, wt) in weights { probs[ch] = wt / total } }
-        if letterCache.count > 500 { letterCache.removeAll() }
+        if letterCache.count > 500 {
+            // Keep the word-start entry: it scans the whole dictionary (~8 ms)
+            let start = letterCache[""]
+            letterCache.removeAll()
+            letterCache[""] = start
+        }
         letterCache[p] = probs
         return probs
     }
