@@ -171,7 +171,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             let letters = currentLayer == .letters
             let shown = letters && shift != .off ? ch.uppercased() : ch
             k.configure(text: shown, alt: letters ? def.alt : nil, style: .letter)
-            k.onTap = { [weak self] in self?.typeCharacter(shown) }
+            // Decide the case at the moment of the tap, not when the keys were drawn:
+            // the keys are only redrawn when shift changes, so a captured capital would
+            // keep typing capitals after shift went off.
+            k.onTap = { [weak self] in self?.typeKey(ch) }
             if let alt = def.alt, letters { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
         }
         let press = k.onPress
@@ -247,10 +250,20 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private var before: String { host?.contextBefore ?? "" }
 
+    /// A letter key: capital only while shift is on (and only on the letters layer).
+    private func typeKey(_ ch: String) {
+        let capital = currentLayer == .letters && shift != .off
+        typeCharacter(capital ? ch.uppercased() : ch)
+    }
+
     private func typeCharacter(_ ch: String) {
         guard let host else { return }
         host.perform(brain.session.character(ch, before: host.contextBefore))
-        if shift == .once { shift = .off }
+        if shift == .once {
+            shift = .off
+            // the keys show capitals while shift is on: show lowercase again
+            if currentLayer == .letters { rebuild() }
+        }
         afterEdit()
     }
 
