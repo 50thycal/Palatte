@@ -9,8 +9,9 @@ public final class Brain {
     public private(set) var profile: Profile
     public private(set) var fixer: Fixer
 
-    public init(words: [String], profile: Profile = .plain, now: @escaping () -> Date = Date.init) {
+    public init(words: [String], lexicon: Lexicon? = nil, profile: Profile = .plain, now: @escaping () -> Date = Date.init) {
         engine = LanguageEngine(words: words)
+        engine.lexicon = lexicon
         session = TypingSession(engine: engine, now: now)
         self.profile = profile
         fixer = Fixer(engine: engine, profile: profile)

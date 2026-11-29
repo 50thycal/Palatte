@@ -21,8 +21,13 @@ final class AppModel: ObservableObject {
         didSet { store.keyMorph = keyMorph }
     }
     let words: [String]
+    let lexicon = Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
     /// The language engine, for building profiles from text (loaded when first needed)
-    lazy var engine = LanguageEngine(words: words)
+    lazy var engine: LanguageEngine = {
+        let e = LanguageEngine(words: words)
+        e.lexicon = lexicon
+        return e
+    }()
 
     init() {
         if let url = Bundle.main.url(forResource: "words-en", withExtension: "txt", subdirectory: "Data"),

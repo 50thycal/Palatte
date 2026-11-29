@@ -11,7 +11,19 @@ enum Fixtures {
         return text.split(separator: "\n").map { String($0) }
     }()
 
-    static func engine() -> LanguageEngine { LanguageEngine(words: words) }
+    /// The 105k-word validity list shipped in Data.
+    static let lexicon: Lexicon = {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Data/lexicon-en.txt")
+        return Lexicon.load(url)!
+    }()
+
+    static func engine() -> LanguageEngine {
+        let e = LanguageEngine(words: words)
+        e.lexicon = lexicon
+        return e
+    }
 }
 
 /// A text field that only has a caret at its end: enough to drive a TypingSession.
@@ -24,7 +36,7 @@ final class Field {
     init(profile: Profile = .plain) {
         var tick = Date(timeIntervalSince1970: 1_800_000_000)
         _ = tick
-        brain = Brain(words: Fixtures.words, profile: profile)
+        brain = Brain(words: Fixtures.words, lexicon: Fixtures.lexicon, profile: profile)
         session = brain.session
         tick = clock
     }

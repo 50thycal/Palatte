@@ -123,6 +123,10 @@ tested yet:
 
 ## Not built yet (roadmap)
 
+The prioritised list (parity with Apple's keyboard, autocorrect next steps, and
+what goes beyond it) is in `docs/APPLE_PARITY.md`.
+
+
 1. Run it on a phone (needs the developer account: register the two bundle ids and
    the App Group `group.com.appfarm.keypalette`, then a TestFlight pipeline).
 2. Long-press accents, swipe-down case change, swipe-left word delete, key preview

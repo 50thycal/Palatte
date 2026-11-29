@@ -33,7 +33,7 @@ struct PlaygroundTextView: UIViewRepresentable {
         tv.smartDashesType = .no
         tv.spellCheckingType = .no
         let profiles = [Profile.plain] + model.profiles
-        let brain = Brain(words: model.words)
+        let brain = Brain(words: model.words, lexicon: model.lexicon)
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: model.store.activeProfileID)
         kb.onProfileChanged = { [model] p in model.store.activeProfileID = p.id }
         kb.keyMorph = model.keyMorph
