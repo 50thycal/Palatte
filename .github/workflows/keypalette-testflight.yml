@@ -49,16 +49,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s\n' "$P8" > "$RUNNER_TEMP/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8"
           chmod 600 "$RUNNER_TEMP/keys/"*.p8
-      - name: Archive (signed)
+      - name: Archive (unsigned; the export step signs for distribution)
+        # Archiving with signing makes Xcode ask for a development profile, which
+        # needs a registered device. TestFlight needs none, so sign at export.
         run: |
-          AUTH=(-allowProvisioningUpdates
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8"
-            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}"
-            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}")
           xcodebuild -project KeyPalette.xcodeproj -scheme KeyPalette -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/KeyPalette.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            "${AUTH[@]}" archive > "$RUNNER_TEMP/archive.log" 2>&1 && status=0 || status=$?
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 && status=0 || status=$?
           grep -nE "error:|ARCHIVE (SUCCEEDED|FAILED)|Provisioning|No profile|App Group" "$RUNNER_TEMP/archive.log" | cut -c1-400 | head -40 || true
           exit "$status"
       - name: Export and upload to TestFlight
