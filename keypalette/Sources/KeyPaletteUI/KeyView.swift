@@ -28,6 +28,9 @@ final class KeyView: UIView {
     private var repeatTimer: Timer?
     private var hasAlt = false
     private var hasHold = false
+    /// The enlarged preview of the key being pressed (letter keys only)
+    private var bubble: UIView?
+    private var bubbleLabel: UILabel?
 
     static let swipeUp: CGFloat = 22
     static let trackpadStart: CGFloat = 10
@@ -102,6 +105,7 @@ final class KeyView: UIView {
         lastX = start.x
         mode = .tap
         applyColors(pressed: true)
+        showBubble()
         onPress?()
         holdTimer?.invalidate()
         if onRepeat != nil {
@@ -140,10 +144,12 @@ final class KeyView: UIView {
                 mode = .alt
                 holdTimer?.invalidate()
                 altLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+                morphBubble(toAlt: true)
             }
         } else if mode == .alt && dy > -Self.swipeUp / 2 {
             mode = .tap
             altLabel.font = .systemFont(ofSize: style == .hot ? 9 : 10)
+            morphBubble(toAlt: false)
         }
     }
 
@@ -169,6 +175,74 @@ final class KeyView: UIView {
         applyColors(pressed: false)
         altLabel.font = .systemFont(ofSize: style == .hot ? 9 : 10)
         mode = .tap
+        hideBubble()
+    }
+
+    // MARK: Key preview
+
+    /// The pop-up shown above a letter key while it is held, like the system keyboard's.
+    /// It lives in the keyboard view (not in the key) so it can rise above the key row.
+    private func showBubble() {
+        guard style == .letter, let host = superview, let text = label.text, text.count == 1, text != " " else { return }
+        hideBubble(animated: false)
+        let key = convert(bounds, to: host)
+        let w = max(key.width * 1.4, 44)
+        // Stay inside the keyboard: the top row's pop-up rises into the suggestion bar
+        let h = min(max(key.height * 1.25, 30), max(key.minY - 4, 30))
+        var x = key.midX - w / 2
+        x = min(max(x, 2), host.bounds.width - w - 2)
+        let v = UIView(frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h))
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = Theme.bubble
+        v.layer.cornerRadius = 10
+        v.layer.shadowColor = UIColor.black.cgColor
+        v.layer.shadowOpacity = 0.35
+        v.layer.shadowRadius = 4
+        v.layer.shadowOffset = CGSize(width: 0, height: 2)
+        let l = UILabel(frame: v.bounds)
+        l.textAlignment = .center
+        l.font = .systemFont(ofSize: min(h * 0.62, 34))
+        l.textColor = Theme.text
+        l.text = text
+        v.addSubview(l)
+        host.addSubview(v)
+        v.alpha = 0
+        v.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        UIView.animate(withDuration: 0.1, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            v.alpha = 1
+            v.transform = .identity
+        }
+        bubble = v
+        bubbleLabel = l
+    }
+
+    /// Swiping up turns the pop-up into the alternate character (and back).
+    private func morphBubble(toAlt: Bool) {
+        guard let v = bubble, let l = bubbleLabel else { return }
+        let text = toAlt ? (altLabel.text ?? label.text) : label.text
+        l.text = text
+        v.backgroundColor = toAlt ? accent : Theme.bubble
+        l.textColor = toAlt ? .white : Theme.text
+        v.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
+        UIView.animate(withDuration: 0.12, delay: 0, usingSpringWithDamping: 0.5, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            v.transform = toAlt ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
+        }
+    }
+
+    private func hideBubble(animated: Bool = true) {
+        guard let v = bubble else { return }
+        bubble = nil
+        bubbleLabel = nil
+        if animated {
+            UIView.animate(withDuration: 0.08, delay: 0.03, options: [.allowUserInteraction]) {
+                v.alpha = 0
+                v.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            } completion: { _ in v.removeFromSuperview() }
+        } else {
+            v.removeFromSuperview()
+        }
     }
 
     private func fireHold() {
