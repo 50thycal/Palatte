@@ -79,6 +79,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         // The setting may have changed in the app since the keyboard last showed
         keyboard?.keyMorph = store.keyMorph
         keyboard?.refresh()
+        loadTextReplacements()
+    }
+
+    /// The person's Text Replacement list (their own "omw" style shortcuts) from iOS.
+    /// No Full Access is needed for it.
+    private func loadTextReplacements() {
+        requestSupplementaryLexicon { [weak self] lexicon in
+            let list = SystemShortcuts.entries(from: lexicon.entries.map { ($0.userInput, $0.documentText) })
+            DispatchQueue.main.async {
+                self?.keyboard?.brain.setSystemShortcuts(list)
+                self?.keyboard?.refresh()
+            }
+        }
     }
 
     override func viewWillLayoutSubviews() {
