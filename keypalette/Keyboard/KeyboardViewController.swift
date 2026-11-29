@@ -79,10 +79,6 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         // The setting may have changed in the app since the keyboard last showed
         keyboard?.keyMorph = store.keyMorph
         keyboard?.refresh()
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
         loadTextReplacements()
     }
 
