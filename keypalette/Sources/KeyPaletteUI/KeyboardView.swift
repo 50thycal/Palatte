@@ -363,8 +363,20 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         afterEdit()
     }
 
+    /// With text selected, delete takes the selection away: the system deletes it for one
+    /// `deleteBackward`. The engine can't be asked: with everything selected there is no
+    /// text before the caret, so it would think there is nothing to delete.
+    private func deleteSelection() -> Bool {
+        guard let host, host.hasSelection else { return false }
+        host.perform(Edit(delete: 1))
+        brain.session.noteExternalInsert()
+        afterEdit()
+        return true
+    }
+
     private func backspace() {
         guard let host else { return }
+        if deleteSelection() { return }
         let edit = brain.session.backspace(before: host.contextBefore)
         host.perform(edit)
         if let w = edit.learned { host.didLearn(w) }
@@ -374,6 +386,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// Delete the last word (swipe left on delete, or holding it a while).
     private func deleteWord() {
         guard let host else { return }
+        if deleteSelection() { return }
         let n = WordDelete.count(before: host.contextBefore)
         guard n > 0 else { return }
         host.perform(Edit(delete: n))
