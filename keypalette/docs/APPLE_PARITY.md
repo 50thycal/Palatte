@@ -96,7 +96,7 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 | Feature | Apple | Key Palette | Effort | Notes |
 |---|---|---|---|---|
 | Emoji | Full emoji keyboard, emoji prediction | None (🌐 to switch) | M | An emoji layer with categories and recents. Suggest the emoji for a word in the bar ("pizza" → 🍕) |
-| Long-press accents | Yes | Table exists (`Layouts.accents`), not wired | S | A hold on a letter key opens a pop-up row |
+| Long-press accents | Yes | In PR #22 (hold a letter key: an accents strip) | — | Also in #22: swipe left on delete for word delete, swipe down for capitals |
 | Return key label | Send / Search / Go / Done, from `returnKeyType` | Always "return" | S | Read `textDocumentProxy.returnKeyType` |
 | Field-aware layouts | @ and . in email fields, .com/ in URL fields, number pad in number fields | Same layout everywhere | S–M | `keyboardType` is already read for key morph |
 | Haptics | Typing haptics | None (needs Full Access) | S | Optional: offer haptics as the one reason to grant Full Access, explained honestly |
@@ -133,8 +133,8 @@ Next, in the same spirit:
 
 1. Autocorrect learning from your typing, plus the supplementary lexicon. This has the
    biggest effect on day-to-day feel, and both are local and private.
-2. Field-aware keyboard: the return key label, the email/URL/number layouts, long-press
-   accents. These are small and visible every day.
+2. Field-aware keyboard: the return key label and the email/URL/number layouts
+   (long-press accents are in PR #22). These are small and visible every day.
 3. Emoji layer with recents and word→emoji suggestions.
 4. Touch-aware correction (key morph phase 4).
 5. Undo stack and selection on the space-bar trackpad.
