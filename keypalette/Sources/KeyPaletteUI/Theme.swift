@@ -15,6 +15,8 @@ enum Theme {
     static let key = dynamic(light: 0xFFFFFF, dark: 0x5D5D61)
     static let keyAction = dynamic(light: 0xACB1BB, dark: 0x3B3B3E)
     static let keyDown = dynamic(light: 0xC4C7CE, dark: 0x7A7A7F)
+    /// The pop-up above a pressed key: stands out from the keyboard in both modes
+    static let bubble = dynamic(light: 0xFFFFFF, dark: 0x7A7A7F)
     static let text = dynamic(light: 0x111111, dark: 0xFFFFFF)
     static let muted = dynamic(light: 0x6B6F78, dark: 0xA0A0A6)
 
