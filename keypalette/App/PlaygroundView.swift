@@ -59,6 +59,7 @@ struct PlaygroundTextView: UIViewRepresentable {
         weak var keyboard: KeyboardView?
 
         var showsGlobeKey: Bool { false }
+        var hasSelection: Bool { (textView?.selectedRange.length ?? 0) > 0 }
 
         var contextBefore: String {
             guard let tv = textView, let sel = tv.selectedTextRange,

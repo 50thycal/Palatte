@@ -16,6 +16,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     var contextBefore: String { textDocumentProxy.documentContextBeforeInput ?? "" }
     var contextAfter: String { textDocumentProxy.documentContextAfterInput ?? "" }
     var showsGlobeKey: Bool { needsInputModeSwitchKey }
+    var hasSelection: Bool { textDocumentProxy.selectedText?.isEmpty == false }
 
     func perform(_ edit: Edit) {
         for _ in 0..<edit.delete { textDocumentProxy.deleteBackward() }
@@ -57,11 +58,6 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         let brain = Brain(words: Self.loadWords(), lexicon: Self.loadLexicon(), profile: profiles.first ?? .plain)
         brain.engine.learned = Set(store.learnedWords())
         brain.engine.history = historyStore.load()
-        // The person's contact names and iOS Text Replacements (shared with keyboards by the system)
-        requestSupplementaryLexicon { [weak brain] lexicon in
-            let pairs = lexicon.entries.map { (userInput: $0.userInput, documentText: $0.documentText) }
-            DispatchQueue.main.async { brain?.setSystemLexicon(pairs) }
-        }
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
         kb.keyMorph = store.keyMorph
@@ -92,6 +88,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
             historyStore.delete()
         }
         keyboard?.refresh()
+        loadTextReplacements()
+    }
+
+    /// The person's Text Replacement list (their own "omw" style shortcuts) and their
+    /// contacts' names, from iOS. No Full Access is needed for it.
+    private func loadTextReplacements() {
+        requestSupplementaryLexicon { [weak self] lexicon in
+            let pairs = lexicon.entries.map { (userInput: $0.userInput, documentText: $0.documentText) }
+            DispatchQueue.main.async {
+                self?.keyboard?.brain.setSystemLexicon(pairs)
+                self?.keyboard?.refresh()
+            }
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

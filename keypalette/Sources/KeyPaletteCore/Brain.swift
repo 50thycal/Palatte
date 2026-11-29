@@ -8,8 +8,6 @@ public final class Brain {
     public let session: TypingSession
     public private(set) var profile: Profile
     public private(set) var fixer: Fixer
-    /// The person's iOS Text Replacements (from the system's supplementary lexicon).
-    public private(set) var systemReplacements: [ShortcutEntry] = []
     /// Names from their contacts: never corrected.
     public private(set) var contactNames: Set<String> = []
 
@@ -27,35 +25,40 @@ public final class Brain {
         engine.personal = profile.words
         engine.phraseModel = profile.bigrams.isEmpty && profile.trigrams.isEmpty ? nil : ProfilePhraseModel(profile)
         engine.setStarters(profile.starters)
-        // The person's iOS Text Replacements first, so a profile's own shortcut wins a clash
-        session.shortcuts = ShortcutTable(systemReplacements + (profile.shortcuts.isEmpty ? ShortcutTable.defaults : profile.shortcuts))
+        applyShortcuts()
         session.reset()
         fixer = Fixer(engine: engine, profile: profile)
     }
 
-    /// What iOS shares with a keyboard (`requestSupplementaryLexicon`): pairs of what the
-    /// person types and what it means. A pair whose two sides differ is a Text Replacement
-    /// ("omw" -> "On my way!"); one whose sides match is a word to know, usually a
-    /// contact's name.
+    /// The person's own text replacements from iOS. A profile's shortcut with the same
+    /// trigger wins over one of these.
+    public private(set) var systemShortcuts: [ShortcutEntry] = []
+
+    public func setSystemShortcuts(_ list: [ShortcutEntry]) {
+        systemShortcuts = list
+        applyShortcuts()
+    }
+
+    /// Everything iOS shares with a keyboard (`requestSupplementaryLexicon`): the Text
+    /// Replacements become shortcuts, and the entries whose two sides match (usually
+    /// contact names) become words that are never corrected.
     public func setSystemLexicon(_ pairs: [(userInput: String, documentText: String)]) {
         var names = Set<String>()
-        var replacements: [ShortcutEntry] = []
-        for p in pairs {
-            let input = p.userInput.trimmingCharacters(in: .whitespaces)
-            if input.caseInsensitiveCompare(p.documentText) == .orderedSame {
-                // A name may be several words ("Mary Ann"): each is known
-                for w in input.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" }) {
-                    names.insert(w.lowercased())
-                }
-            } else if ShortcutTable.validate(ShortcutEntry(trigger: input, expansion: p.documentText)) == nil {
-                replacements.append(ShortcutEntry(trigger: input, expansion: p.documentText))
+        for p in pairs where p.userInput.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(p.documentText.trimmingCharacters(in: .whitespaces)) == .orderedSame {
+            // A name may be several words ("Mary Ann"): each is known
+            for w in p.userInput.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" }) {
+                names.insert(w.lowercased())
             }
         }
-        engine.learned.subtract(contactNames)
+        engine.learned.subtract(contactNames.subtracting(names))
         contactNames = names
         engine.learned.formUnion(names)
-        systemReplacements = replacements
-        activate(profile)
+        setSystemShortcuts(SystemShortcuts.entries(from: pairs))
+    }
+
+    private func applyShortcuts() {
+        // Later entries replace earlier ones with the same trigger
+        session.shortcuts = ShortcutTable(systemShortcuts + (profile.shortcuts.isEmpty ? ShortcutTable.defaults : profile.shortcuts))
     }
 
     /// Run a hotkey's built-in action over the text before the caret.

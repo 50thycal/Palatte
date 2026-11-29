@@ -75,7 +75,7 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
    and kept three times becomes theirs. It is stored in the keyboard's own container
    (no Full Access), capped and decaying, and never recorded in URL, email or number
    fields. Settings: **Learn from my typing**, and **Forget what it learned**.
-   Also built: the **supplementary lexicon** (item 3).
+   Also built: contact names from the **supplementary lexicon** (item 3).
    *Next:* real-word errors. A typo that is itself a rare real word ("jut" for "just",
    "thw") is protected by the lexicon. With the history, it can be corrected when
    context strongly expects a close, common word.
@@ -84,7 +84,7 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
    key morph) instead of fixed "neighbour = 0.55" costs. "ths" where the "s" touch was
    on the s/a border becomes "this". This is what Gboard does, and it is the biggest
    remaining win for a fast typist.
-3. **(Built, PR #25.) The system's supplementary lexicon:** `requestSupplementaryLexicon` gives a
+3. **(Built: Text Replacements in PR #23, contact names in PR #25.) The system's supplementary lexicon:** `requestSupplementaryLexicon` gives a
    keyboard the person's **contact names** and their **iOS Text Replacements**. Names
    then aren't corrected, and shortcuts they already set up in Settings work in Key
    Palette. Apple documents it for keyboards; check on device that it works without
