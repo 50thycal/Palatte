@@ -22,9 +22,23 @@ public final class Brain {
         engine.personal = profile.words
         engine.phraseModel = profile.bigrams.isEmpty && profile.trigrams.isEmpty ? nil : ProfilePhraseModel(profile)
         engine.setStarters(profile.starters)
-        session.shortcuts = ShortcutTable(profile.shortcuts.isEmpty ? ShortcutTable.defaults : profile.shortcuts)
+        applyShortcuts()
         session.reset()
         fixer = Fixer(engine: engine, profile: profile)
+    }
+
+    /// The person's own text replacements from iOS. A profile's shortcut with the same
+    /// trigger wins over one of these.
+    public private(set) var systemShortcuts: [ShortcutEntry] = []
+
+    public func setSystemShortcuts(_ list: [ShortcutEntry]) {
+        systemShortcuts = list
+        applyShortcuts()
+    }
+
+    private func applyShortcuts() {
+        // Later entries replace earlier ones with the same trigger
+        session.shortcuts = ShortcutTable(systemShortcuts + (profile.shortcuts.isEmpty ? ShortcutTable.defaults : profile.shortcuts))
     }
 
     /// Run a hotkey's built-in action over the text before the caret.

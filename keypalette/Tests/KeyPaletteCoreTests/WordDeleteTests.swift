@@ -49,3 +49,39 @@ final class AccentsTests: XCTestCase {
         XCTAssertFalse(Accents.variants(for: "E").isEmpty)
     }
 }
+
+final class SystemShortcutsTests: XCTestCase {
+    func testKeepsTextReplacementsAndDropsContactNames() {
+        let list = SystemShortcuts.entries(from: [
+            ("ccbb", "Be brief, don't give me a long explanation"),
+            ("Calvin", "Calvin"),
+            ("omw", "On my way!"),
+            ("x", "too short"),
+            ("two words", "no"),
+            ("empty", "  "),
+        ])
+        XCTAssertEqual(list.map(\.trigger), ["ccbb", "omw"])
+    }
+
+    func testTheTypingSessionExpandsThem() {
+        let brain = Brain(words: ["hello"])
+        brain.setSystemShortcuts(SystemShortcuts.entries(from: [("ccbb", "Be brief")]))
+        let edit = brain.session.space(before: "ccbb")
+        XCTAssertEqual(edit.applied(to: "ccbb"), "Be brief ")
+    }
+
+    func testAProfileShortcutWinsOverTheSystemOne() {
+        var p = Profile.plain
+        p.shortcuts = [ShortcutEntry(trigger: "omw", expansion: "Coming")]
+        let brain = Brain(words: ["hello"], profile: p)
+        brain.setSystemShortcuts([ShortcutEntry(trigger: "omw", expansion: "On my way!")])
+        XCTAssertEqual(brain.session.space(before: "omw").applied(to: "omw"), "Coming ")
+    }
+
+    func testSurvivesSwitchingProfile() {
+        let brain = Brain(words: ["hello"])
+        brain.setSystemShortcuts([ShortcutEntry(trigger: "ccbb", expansion: "Be brief")])
+        brain.activate(.plain)
+        XCTAssertEqual(brain.session.space(before: "ccbb").applied(to: "ccbb"), "Be brief ")
+    }
+}
