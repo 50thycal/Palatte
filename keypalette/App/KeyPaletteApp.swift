@@ -20,6 +20,10 @@ final class AppModel: ObservableObject {
     @Published var keyMorph: KeyMorphSetting = .default {
         didSet { store.keyMorph = keyMorph }
     }
+    /// "Learn from my typing" (the keyboard keeps what it learns on the phone)
+    @Published var learnTyping = true {
+        didSet { store.learnTyping = learnTyping }
+    }
     let words: [String]
     let lexicon = Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
     /// The language engine, for building profiles from text (loaded when first needed)
@@ -41,6 +45,7 @@ final class AppModel: ObservableObject {
             store.installMissing(from: dir)
         }
         keyMorph = store.keyMorph
+        learnTyping = store.learnTyping
         reload()
     }
 

@@ -14,6 +14,8 @@ public final class ProfileStore {
     private static let activeKey = "activeProfile"
     private static let learnedKey = "learnedWords"
     private static let keyMorphKey = "keyMorph"
+    private static let learnTypingKey = "learnTyping"
+    private static let historyResetKey = "typingHistoryResetAt"
     private static let maxLearned = 500
 
     public init(directory: URL, defaults: UserDefaults = .standard) {
@@ -91,6 +93,22 @@ public final class ProfileStore {
     public var keyMorph: KeyMorphSetting {
         get { defaults.string(forKey: Self.keyMorphKey).flatMap(KeyMorphSetting.init(rawValue:)) ?? .default }
         set { defaults.set(newValue.rawValue, forKey: Self.keyMorphKey) }
+    }
+
+    /// Learn from typing (word pairs and the person's own words, kept on the phone).
+    public var learnTyping: Bool {
+        get { defaults.object(forKey: Self.learnTypingKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Self.learnTypingKey) }
+    }
+
+    /// When the person last asked to forget what the keyboard learned. The keyboard
+    /// clears any history older than this when it next appears.
+    public var typingHistoryResetAt: Date? {
+        defaults.object(forKey: Self.historyResetKey) as? Date
+    }
+
+    public func requestTypingHistoryReset(at date: Date = Date()) {
+        defaults.set(date, forKey: Self.historyResetKey)
     }
 
     // MARK: Learned words

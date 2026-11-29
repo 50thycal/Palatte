@@ -59,6 +59,10 @@ public final class TypingSession {
     public var autoCapitalize = true
     public var autoPeriod = true
     public var shortcuts: ShortcutTable
+    /// Learn from what is typed (word pairs, the person's own words). The host turns it
+    /// off where the text isn't language (URLs, email, numbers) or when the person says so.
+    public var learning = true
+    public var history: TypingHistory? { engine.history }
 
     private let engine: LanguageEngine
     private let now: () -> Date
@@ -128,6 +132,7 @@ public final class TypingSession {
             if revert != nil { revert?.terminator = ch }
             autoSpace = false
             lastKey = ch
+            record(edit, before: before)
             return edit
         }
         autoSpace = false
@@ -159,6 +164,7 @@ public final class TypingSession {
         edit.insert += " "
         if edit.cursorBack > 0 { edit.cursorBack += 1 }
         if revert != nil { revert?.terminator = " " }
+        record(edit, before: before)
         return edit
     }
 
@@ -170,6 +176,7 @@ public final class TypingSession {
         if edit.cursorBack > 0 { edit.cursorBack += 1 }
         revert = nil
         lastKey = "enter"
+        record(edit, before: before)
         return edit
     }
 
@@ -203,7 +210,14 @@ public final class TypingSession {
         var edit = Edit(delete: partial.count, insert: s.value + (needsSpace ? " " : ""))
         if !needsSpace { edit.cursorForward = 1 }
         if s.kind == .literal && !engine.isKnown(s.value) { edit.learned = s.value }
+        record(edit, before: before)
         return edit
+    }
+
+    /// A word was finished: let the history learn (one word late, see `TypingHistory`).
+    private func record(_ edit: Edit, before: String) {
+        guard learning, let history, edit.cursorBack == 0 else { return }
+        history.recordCommit(textBefore: edit.applied(to: before))
     }
 
     // MARK: Autocorrect and shortcuts
@@ -221,7 +235,9 @@ public final class TypingSession {
         if terminator == "." && ["www", "http", "https"].contains(word.lowercased()) { return nil }
 
         let sentenceStart = autoCapitalize && TextHelpers.isSentenceStart(beforeWord)
-        let corr = pending?.word == word ? pending?.corr : engine.correct(word, sentenceStart: sentenceStart)
+        let context = TextHelpers.endsSentence(beforeWord) ? [] : TextHelpers.contextWords(beforeWord)
+        let corr = pending?.word == word ? pending?.corr
+            : engine.correct(word, sentenceStart: sentenceStart, contextCounts: engine.contextCounts(for: context))
         guard let corr, corr != word else { return nil }
         revert = Revert(original: word, corrected: corr, terminator: "", isShortcut: false)
         return Edit(delete: word.count, insert: corr)

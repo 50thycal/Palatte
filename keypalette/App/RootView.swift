@@ -16,6 +16,7 @@ struct RootView: View {
 
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showForget = false
 
     var body: some View {
         NavigationStack {
@@ -34,6 +35,15 @@ struct SetupView: View {
                     Picker("Adaptive keys", selection: $model.keyMorph) {
                         ForEach(KeyMorphSetting.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
+                }
+                Section(header: Text("Learning"), footer: Text("The keyboard learns which words you put together and the words you use, so it corrects and predicts the way you write. It also knows your contacts' names and your Text Replacements from iOS Settings. What it learns stays on this phone and is never sent anywhere.")) {
+                    Toggle("Learn from my typing", isOn: $model.learnTyping)
+                    Button("Forget what it learned", role: .destructive) { showForget = true }
+                        .confirmationDialog("Forget everything the keyboard learned from your typing?", isPresented: $showForget, titleVisibility: .visible) {
+                            Button("Forget", role: .destructive) { model.store.requestTypingHistoryReset() }
+                        } message: {
+                            Text("It happens the next time the keyboard opens. Your profiles and their words are kept.")
+                        }
                 }
                 Section("Good to know") {
                     Text("Key Palette works without “Allow Full Access”: nothing you type leaves your phone.")

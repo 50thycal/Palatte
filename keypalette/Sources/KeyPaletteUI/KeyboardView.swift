@@ -39,6 +39,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private var letterViews: [Character: KeyView] = [:]
     private var letterOf: [ObjectIdentifier: Character] = [:]
 
+    /// Learn from typing (the person's setting). Never in URL, email and number fields.
+    public var learnsTyping = true {
+        didSet { updateLearning() }
+    }
+
     /// The "Adaptive keys" setting.
     public var keyMorph: KeyMorphSetting {
         get { morph.setting }
@@ -410,6 +415,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         refreshSuggestions()
         morph.textIsLanguage = host?.textIsLanguage ?? true
         morph.refresh(before: before)
+        updateLearning()
+    }
+
+    private func updateLearning() {
+        brain.session.learning = learnsTyping && (host?.textIsLanguage ?? true)
     }
 
     private func refreshSuggestions() {

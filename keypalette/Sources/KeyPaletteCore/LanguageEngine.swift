@@ -40,6 +40,9 @@ public final class LanguageEngine {
     /// Every valid English word (105k, US and UK): never "corrected". Optional so a
     /// host can run without it (it falls back to the ranked list alone).
     public var lexicon: Lexicon?
+    /// What this person types, learned as they go: context for corrections and
+    /// predictions alongside the profile's phrases, and their own words.
+    public var history: TypingHistory?
 
     private static let defaultStarters = ["I", "The", "I'm", "We", "It", "This", "What", "So"]
     public var starters: [String] = LanguageEngine.defaultStarters
@@ -76,7 +79,7 @@ public final class LanguageEngine {
 
     public func isKnown(_ word: String) -> Bool {
         let w = word.lowercased()
-        return rankOf[w] != nil || learned.contains(w) || (personal[w] ?? 0) >= 2 || (lexicon?.contains(w) ?? false)
+        return rankOf[w] != nil || learned.contains(w) || (personal[w] ?? 0) >= 2 || (lexicon?.contains(w) ?? false) || (history?.isLearned(w) ?? false)
     }
 
     /// Give `word` the capitalisation pattern of `template`.
@@ -189,9 +192,16 @@ public final class LanguageEngine {
     }
 
     private func contextShares(_ context: [String]) -> Shares {
-        guard let model = phraseModel, !context.isEmpty else { return Shares() }
-        let n = model.next(after: context)
-        return Shares(tri: share(n.trigrams), bi: share(n.bigrams))
+        guard !context.isEmpty else { return Shares() }
+        var out = Shares()
+        // The profile's phrases and the person's own history: each word takes the
+        // stronger of the two shares
+        for model in [phraseModel, history as PhraseModel?].compactMap({ $0 }) {
+            let n = model.next(after: context)
+            for (w, v) in share(n.trigrams) { out.tri[w] = max(out.tri[w] ?? 0, v) }
+            for (w, v) in share(n.bigrams) { out.bi[w] = max(out.bi[w] ?? 0, v) }
+        }
+        return out
     }
 
     /// Context counts for autocorrect tie-breaking (word -> share).
