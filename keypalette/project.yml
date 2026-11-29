@@ -57,6 +57,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appfarm.keypalette
+        TARGETED_DEVICE_FAMILY: "1"
   KeyPaletteKeyboard:
     type: app-extension
     platform: iOS
@@ -89,6 +90,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appfarm.keypalette.keyboard
+        TARGETED_DEVICE_FAMILY: "1"
 schemes:
   KeyPalette:
     build:
