@@ -40,6 +40,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Key Palette
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
