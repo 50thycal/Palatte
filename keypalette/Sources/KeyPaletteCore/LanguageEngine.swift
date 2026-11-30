@@ -53,6 +53,9 @@ public final class LanguageEngine {
 
     public var dictionarySize: Int { ranked.count }
 
+    /// The `n` most common words, most common first.
+    public func mostCommon(_ n: Int) -> [String] { Array(ranked.prefix(n)) }
+
     public func setDictionary(_ words: [String]) {
         ranked = words.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         rankOf.removeAll()

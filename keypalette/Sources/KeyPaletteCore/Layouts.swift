@@ -3,12 +3,16 @@ import Foundation
 /// What a key does when it isn't a plain character.
 public enum KeyAction: String, Codable, Sendable {
     case shift, backspace, space, enter, layer, globe, profile
+    /// Opens the emoji keyboard.
+    case emoji
 }
 
 public enum LayerName: String, Codable, Sendable {
     case letters, numbers, symbols
     /// The number pad, for number, decimal and phone fields.
     case pad
+    /// The emoji keyboard (a panel, not key rows).
+    case emoji
 }
 
 /// One key on the typing layers. A character key may carry a swipe-up alternate.
@@ -90,6 +94,8 @@ public enum Layouts {
         switch layer {
         case .pad:
             return pad(.number)
+        case .emoji:
+            return []
         case .letters:
             return [
                 letterRow("qwertyuiop", "1234567890"),

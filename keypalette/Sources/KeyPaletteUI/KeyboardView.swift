@@ -46,6 +46,23 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         didSet { updateLearning() }
     }
 
+    /// The emoji keyboard and the bar's word → emoji suggestions. Set by the host from
+    /// `Data/emoji-en.tsv`; without it there's no emoji key.
+    public var emojiIndex: EmojiIndex? {
+        didSet {
+            emojiIndex?.commonWords = Set(brain.engine.mostCommon(300))
+            brain.session.emoji = emojiIndex
+            rebuild()
+        }
+    }
+    private var emojiPanel: EmojiPanelView?
+    /// Recently used emoji, kept in this process's own defaults (no Full Access needed).
+    private var emojiRecents: EmojiRecents = {
+        guard let d = UserDefaults.standard.data(forKey: "emojiRecents"),
+              let r = try? JSONDecoder().decode(EmojiRecents.self, from: d) else { return EmojiRecents() }
+        return r
+    }()
+
     /// The "Adaptive keys" setting.
     public var keyMorph: KeyMorphSetting {
         get { morph.setting }
@@ -142,10 +159,24 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             }
         }
 
+        if currentLayer == .emoji, let index = emojiIndex {
+            showEmojiPanel(index)
+            rowDefs = []
+            setNeedsLayout()
+            return
+        }
+        emojiPanel?.removeFromSuperview()
+        emojiPanel = nil
+
         var defs = Layouts.rows(currentLayer, field: field.kind)
-        if host?.showsGlobeKey ?? true {
+        let globe = host?.showsGlobeKey ?? true
+        if globe {
             // iOS asks every keyboard to offer a way to switch to the next one
             defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1)
+        }
+        if emojiIndex != nil, field.isLanguage, currentLayer != .pad {
+            // The emoji key sits after the layer key (and the globe), as on the system keyboard
+            defs[3].insert(KeyDef(action: .emoji, label: "😀"), at: globe ? 2 : 1)
         }
         rowDefs = defs
         for row in defs {
@@ -197,6 +228,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             case .globe:
                 k.configure(text: def.label ?? "🌐", style: .action, fontSize: 18, accessibilityLabel: "Next keyboard")
                 k.onTap = { [weak self] in self?.host?.switchKeyboard() }
+            case .emoji:
+                k.configure(text: def.label ?? "😀", style: .action, fontSize: 20, accessibilityLabel: "Emoji")
+                k.onTap = { [weak self] in
+                    guard let self else { return }
+                    self.currentLayer = .emoji
+                    self.rebuild()
+                }
             case .profile:
                 break
             }
@@ -286,6 +324,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             layoutRow(hotkeyViews, widths: hotkeyViews.map { _ in 1 }, y: y, height: m.hotH, left: left, width: width, gap: m.gap - 1)
             y += m.hotH + m.gap
         }
+        if let panel = emojiPanel {
+            // The emoji grid takes the key rows' place
+            panel.frame = CGRect(x: left, y: y, width: width, height: 4 * m.rowH + 3 * m.gap)
+        }
         for (r, views) in rowViews.enumerated() {
             let inset = currentLayer == .letters && r == 1 ? width * 0.05 : 0
             layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: m.rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
@@ -308,6 +350,33 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             k.frame = CGRect(x: x, y: y, width: kw, height: height)
             x += kw + gap
         }
+    }
+
+    // MARK: Emoji
+
+    private func showEmojiPanel(_ index: EmojiIndex) {
+        let panel = emojiPanel ?? EmojiPanelView()
+        if emojiPanel == nil {
+            panel.onEmoji = { [weak self] e in self?.typeEmoji(e) }
+            panel.onBackspace = { [weak self] in self?.backspace() }
+            panel.onLetters = { [weak self] in
+                guard let self else { return }
+                self.currentLayer = .letters
+                self.rebuild()
+            }
+            addSubview(panel)
+            emojiPanel = panel
+        }
+        panel.show(index: index, recents: emojiRecents.list)
+    }
+
+    private func typeEmoji(_ e: String) {
+        guard let host else { return }
+        host.perform(Edit(insert: e))
+        brain.session.noteExternalInsert()
+        emojiRecents.use(e)
+        if let d = try? JSONEncoder().encode(emojiRecents) { UserDefaults.standard.set(d, forKey: "emojiRecents") }
+        afterEdit()
     }
 
     // MARK: Touch targets

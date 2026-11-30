@@ -105,7 +105,7 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 
 | Feature | Apple | Key Palette | Effort | Notes |
 |---|---|---|---|---|
-| Emoji | Full emoji keyboard, emoji prediction | None (🌐 to switch) | M | An emoji layer with categories and recents. Suggest the emoji for a word in the bar ("pizza" → 🍕) |
+| Emoji | Full emoji keyboard, emoji prediction | Built (PR #29): 😀 key → every emoji iOS 17 draws, recents first, the system's categories; the bar offers the emoji for the word ("pizza" → 🍕) | — | No skin-tone picker yet; data from github/gemoji (MIT) |
 | Long-press accents | Yes | In PR #22 (hold a letter key: an accents strip) | — | Also in #22: swipe left on delete for word delete, swipe down for capitals |
 | Return key label | Send / Search / Go / Done, from `returnKeyType` | Built (PR #28): the field's label, in blue when it isn't "return" | — | |
 | Field-aware layouts | @ and . in email fields, .com/ in URL fields, number pad in number fields | Built (PR #28): URL row (. / .com, no space), email row (space @ .), number/decimal/phone pads; no autocorrect, capitals or word suggestions there | — | Numbers-and-punctuation fields open on the numbers layer |
@@ -149,9 +149,9 @@ Next, in the same spirit:
 ## Recommended order
 
 1. ~~Autocorrect learning from your typing, plus the supplementary lexicon~~ (PR #25).
-2. Field-aware keyboard: the return key label and the email/URL/number layouts
-   (long-press accents are in PR #22). These are small and visible every day.
-3. Emoji layer with recents and word→emoji suggestions.
+2. ~~Field-aware keyboard: the return key label and the email/URL/number layouts~~
+   (PR #28; long-press accents are in PR #22).
+3. ~~Emoji layer with recents and word→emoji suggestions~~ (PR #29).
 4. Touch-aware correction (key morph phase 4).
 5. Undo stack and selection on the space-bar trackpad.
 6. Swipe typing: a big project, built on the touch model.

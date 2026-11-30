@@ -37,6 +37,7 @@ struct PlaygroundTextView: UIViewRepresentable {
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: model.store.activeProfileID)
         kb.onProfileChanged = { [model] p in model.store.activeProfileID = p.id }
         kb.keyMorph = model.keyMorph
+        kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         context.coordinator.textView = tv
         kb.host = context.coordinator
         kb.frame = CGRect(x: 0, y: 0, width: 0, height: KeyboardView.preferredHeight(compact: false, hasHotkeys: kb.hasHotkeys))

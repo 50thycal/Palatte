@@ -67,6 +67,7 @@ jobs:
           # the keyboard itself loads the word list from its own bundle
           test -f "$APP/PlugIns/KeyPaletteKeyboard.appex/Data/words-en.txt"
           test -f "$APP/PlugIns/KeyPaletteKeyboard.appex/Data/lexicon-en.txt"
+          test -f "$APP/PlugIns/KeyPaletteKeyboard.appex/Data/emoji-en.tsv"
           test -f "$APP/PlugIns/KeyPaletteKeyboard.appex/Data/profiles/cargo-ship.json"
           test -f "$APP/Data/profiles/cargo-ship.json"
       - name: Speed budget and autocorrect quality (release build)
