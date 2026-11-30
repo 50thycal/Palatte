@@ -112,10 +112,12 @@ public final class LanguageEngine {
         if let fix = CommonMisspellings.fixes[lower], !learned.contains(lower) {
             return Self.matchCase(template: word, word: fix)
         }
-        if isKnown(lower) { return nil }
         // Acronyms and mid-sentence capitalised words are probably names
         if word.count > 1 && word == word.uppercased() { return nil }
         if !sentenceStart && word.first != lower.first { return nil }
+        if isKnown(lower) {
+            return realWordCorrection(lower, context: contextCounts ?? [:]).map { Self.matchCase(template: word, word: $0) }
+        }
 
         let len = lower.count
         let maxCost = EditDistance.maxCost(forLength: len)
@@ -168,6 +170,47 @@ public final class LanguageEngine {
         return best.map { Self.matchCase(template: word, word: $0) }
     }
 
+    static let shareSmoothing = 2.0
+
+    // MARK: Real-word typos
+
+    /// Targets for real-word typo correction: the most common words.
+    static let realWordMaxRank = 5000
+    /// A slip at most this costly (one missed, doubled, swapped or neighbouring key).
+    static let realWordMaxCost = 1.0
+    /// The context must give the other word more than this share. Shares are smoothed
+    /// (see `share`) and trigrams count 1.5x, so this takes two sightings of a three-word
+    /// phrase or three of a pair: one is never enough.
+    static let realWordMinShare = 0.55
+    static let realWordContextWeight = 4.0
+
+    /// A typo that is itself a word: "jut" for "just", "form" for "from". The lexicon says
+    /// the typed word is real, so the usual correction never looks at it. It is replaced
+    /// only on evidence of how this person writes: the context (their typing history, or
+    /// the profile's phrases) has seen the close, common word here repeatedly, and has
+    /// never seen the typed one here. Frequency alone isn't enough: measured on rare real
+    /// words, it changed hundreds of them (aback, beset, bellow) to fix a handful of slips.
+    /// The person's own words (learned, profile, typed often) are never touched.
+    private func realWordCorrection(_ lower: String, context: [String: Double]) -> String? {
+        let len = lower.count
+        guard len >= 3, !context.isEmpty, (context[lower] ?? 0) == 0, !learned.contains(lower),
+              (personal[lower] ?? 0) < 2, !(history?.isLearned(lower) ?? false) else { return nil }
+        let typed = EditDistance.Typed(lower)
+        var best: String?
+        var bestGain = 0.0
+        for (cand, share) in context where share > Self.realWordMinShare && cand != lower && abs(cand.count - len) <= 1 {
+            guard let rank = rankOf[cand], rank < Self.realWordMaxRank else { continue }
+            let cost = EditDistance.cost(typed: typed, target: Array(cand.utf8), limit: Self.realWordMaxCost, scratch: scratch)
+            if cost > Self.realWordMaxCost { continue }
+            let gain = logPrior(cand) - logPrior(lower) + Self.realWordContextWeight * share - 3 * cost
+            if gain > bestGain {
+                bestGain = gain
+                best = cand
+            }
+        }
+        return best
+    }
+
     /// A respelling must land on one of the most common words. It costs this much
     /// (in log-prior units; one full edit costs 3) less its rules' credit.
     static let phoneticMaxRank = 15000
@@ -185,9 +228,11 @@ public final class LanguageEngine {
         var bi: [String: Double] = [:]
     }
 
+    /// Each word's share of what followed the context, smoothed by two unseen
+    /// sightings, so thin evidence counts for less: one sighting is a third, not all.
     private func share(_ list: [WeightedWord]) -> [String: Double] {
         let total = list.reduce(0) { $0 + $1.count }
-        let t = total == 0 ? 1 : total
+        let t = total + Self.shareSmoothing
         return Dictionary(list.map { ($0.word, $0.count / t) }, uniquingKeysWith: { a, _ in a })
     }
 

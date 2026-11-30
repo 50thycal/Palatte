@@ -76,9 +76,14 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
    (no Full Access), capped and decaying, and never recorded in URL, email or number
    fields. Settings: **Learn from my typing**, and **Forget what it learned**.
    Also built: contact names from the **supplementary lexicon** (item 3).
-   *Next:* real-word errors. A typo that is itself a rare real word ("jut" for "just",
-   "thw") is protected by the lexicon. With the history, it can be corrected when
-   context strongly expects a close, common word.
+   **Real-word typos (built, PR #26):** a typo that is itself a word ("jut" for
+   "just", "form" for "from") is replaced when the person's history or the profile's
+   phrases have seen the close word in this place repeatedly (two sightings of a
+   three-word phrase, or three of a pair) and never the typed one. Frequency alone
+   was measured and rejected: at any threshold it fixed at most 10 of 128 real-word
+   slips while changing hundreds of rare real words (aback → back, beset → best,
+   bellow → below). Context shares are now smoothed (two unseen sightings), so thin
+   evidence counts for less everywhere.
 2. **Touch-aware correction (key morph phase 4).** Keep the raw touch points of the
    current word. Score candidates with the touch likelihood (the same Gaussian model as
    key morph) instead of fixed "neighbour = 0.55" costs. "ths" where the "s" touch was
