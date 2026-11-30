@@ -30,16 +30,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
 
-    /// Key morph steps aside where the text isn't language: web addresses, email
-    /// addresses and numbers must be typed exactly.
-    var textIsLanguage: Bool {
-        switch textDocumentProxy.keyboardType ?? .default {
-        case .URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation:
-            return false
-        default:
-            return true
-        }
+    /// The field's input traits: its layout, the return key's label, and whether it
+    /// wants capitals. (Compare with the enum case explicitly: `.none` alone would mean nil.)
+    var fieldTraits: FieldTraits {
+        let p = textDocumentProxy
+        return FieldTraits(keyboardType: p.keyboardType?.rawValue ?? 0,
+                           returnKeyType: p.returnKeyType?.rawValue ?? 0,
+                           noAutocapitalization: p.autocapitalizationType == UITextAutocapitalizationType.none)
     }
+
+    /// Key morph and learning step aside where the text isn't language: web addresses,
+    /// email addresses and numbers must be typed exactly.
+    var textIsLanguage: Bool { fieldTraits.isLanguage }
 
     func switchKeyboard() {
         advanceToNextInputMode()

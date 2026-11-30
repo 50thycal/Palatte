@@ -19,11 +19,14 @@ public protocol KeyboardHost: AnyObject {
     var textIsLanguage: Bool { get }
     /// Text is selected (the system shows no text before the caret when everything is selected).
     var hasSelection: Bool { get }
+    /// What kind of field this is: the layout, the return key's label, autocorrect.
+    var fieldTraits: FieldTraits { get }
 }
 
 public extension KeyboardHost {
     func didLearn(_ word: String) {}
     var textIsLanguage: Bool { true }
     var hasSelection: Bool { false }
+    var fieldTraits: FieldTraits { FieldTraits() }
 }
 #endif
