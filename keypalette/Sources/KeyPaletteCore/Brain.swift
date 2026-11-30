@@ -8,6 +8,8 @@ public final class Brain {
     public let session: TypingSession
     public private(set) var profile: Profile
     public private(set) var fixer: Fixer
+    /// Names from their contacts: never corrected.
+    public private(set) var contactNames: Set<String> = []
 
     public init(words: [String], lexicon: Lexicon? = nil, profile: Profile = .plain, now: @escaping () -> Date = Date.init) {
         engine = LanguageEngine(words: words)
@@ -35,6 +37,23 @@ public final class Brain {
     public func setSystemShortcuts(_ list: [ShortcutEntry]) {
         systemShortcuts = list
         applyShortcuts()
+    }
+
+    /// Everything iOS shares with a keyboard (`requestSupplementaryLexicon`): the Text
+    /// Replacements become shortcuts, and the entries whose two sides match (usually
+    /// contact names) become words that are never corrected.
+    public func setSystemLexicon(_ pairs: [(userInput: String, documentText: String)]) {
+        var names = Set<String>()
+        for p in pairs where p.userInput.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(p.documentText.trimmingCharacters(in: .whitespaces)) == .orderedSame {
+            // A name may be several words ("Mary Ann"): each is known
+            for w in p.userInput.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" }) {
+                names.insert(w.lowercased())
+            }
+        }
+        engine.learned.subtract(contactNames.subtracting(names))
+        contactNames = names
+        engine.learned.formUnion(names)
+        setSystemShortcuts(SystemShortcuts.entries(from: pairs))
     }
 
     private func applyShortcuts() {

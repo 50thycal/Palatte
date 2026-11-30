@@ -8,6 +8,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     private var keyboard: KeyboardView?
     private var heightConstraint: NSLayoutConstraint?
     private let store = ProfileStore.shared()
+    /// What this person types, learned on the phone, in the keyboard's own container
+    private let historyStore = TypingHistoryStore.local()
 
     // MARK: KeyboardHost
 
@@ -21,6 +23,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         if !edit.insert.isEmpty { textDocumentProxy.insertText(edit.insert) }
         if edit.cursorBack > 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: -edit.cursorBack) }
         if edit.cursorForward > 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: edit.cursorForward) }
+        if let h = keyboard?.brain.engine.history, h.unsaved >= 50 { saveHistory() }
     }
 
     func moveCursor(by offset: Int) {
@@ -54,6 +57,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         let profiles = loadProfiles()
         let brain = Brain(words: Self.loadWords(), lexicon: Self.loadLexicon(), profile: profiles.first ?? .plain)
         brain.engine.learned = Set(store.learnedWords())
+        brain.engine.history = historyStore.load()
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
         kb.keyMorph = store.keyMorph
@@ -76,22 +80,41 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // The setting may have changed in the app since the keyboard last showed
+        // The settings may have changed in the app since the keyboard last showed
         keyboard?.keyMorph = store.keyMorph
+        keyboard?.learnsTyping = store.learnTyping
+        if let h = keyboard?.brain.engine.history, let resetAt = store.typingHistoryResetAt, resetAt > h.data.created {
+            h.reset()
+            historyStore.delete()
+        }
         keyboard?.refresh()
         loadTextReplacements()
     }
 
-    /// The person's Text Replacement list (their own "omw" style shortcuts) from iOS.
-    /// No Full Access is needed for it.
+    /// The person's Text Replacement list (their own "omw" style shortcuts) and their
+    /// contacts' names, from iOS. No Full Access is needed for it.
     private func loadTextReplacements() {
         requestSupplementaryLexicon { [weak self] lexicon in
-            let list = SystemShortcuts.entries(from: lexicon.entries.map { ($0.userInput, $0.documentText) })
+            let pairs = lexicon.entries.map { (userInput: $0.userInput, documentText: $0.documentText) }
             DispatchQueue.main.async {
-                self?.keyboard?.brain.setSystemShortcuts(list)
+                self?.keyboard?.brain.setSystemLexicon(pairs)
                 self?.keyboard?.refresh()
             }
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        saveHistory()
+    }
+
+    /// Snapshot on the main thread, write in the background.
+    private func saveHistory() {
+        guard let h = keyboard?.brain.engine.history, h.unsaved > 0 else { return }
+        let json = h.json()
+        h.markSaved()
+        let store = historyStore
+        DispatchQueue.global(qos: .utility).async { store.save(json) }
     }
 
     override func viewWillLayoutSubviews() {

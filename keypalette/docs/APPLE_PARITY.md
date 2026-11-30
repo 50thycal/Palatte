@@ -68,18 +68,23 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 
 ## Autocorrect: next, in order
 
-1. **Learn from the person's own typing (no Full Access).** Count which words follow
-   which as they type (the words they keep, not the ones they delete). Store it in the
-   extension's own container, like the learned-words list. This is the personal
-   phrase model profiles already have, but learned automatically. It fixes "I jut
-   want" → "just", because "I just" is in their history. Also: a word typed three
-   times and never deleted becomes known.
+1. **Learn from the person's own typing (built, PR #25).** `TypingHistory` counts the
+   word pairs and triples they keep (one word late, so a word deleted straight away
+   isn't learned). It feeds autocorrect and next-word suggestions alongside the
+   profile's phrases ("I wnat" → "I want" once they've typed "I want"). A word typed
+   and kept three times becomes theirs. It is stored in the keyboard's own container
+   (no Full Access), capped and decaying, and never recorded in URL, email or number
+   fields. Settings: **Learn from my typing**, and **Forget what it learned**.
+   Also built: contact names from the **supplementary lexicon** (item 3).
+   *Next:* real-word errors. A typo that is itself a rare real word ("jut" for "just",
+   "thw") is protected by the lexicon. With the history, it can be corrected when
+   context strongly expects a close, common word.
 2. **Touch-aware correction (key morph phase 4).** Keep the raw touch points of the
    current word. Score candidates with the touch likelihood (the same Gaussian model as
    key morph) instead of fixed "neighbour = 0.55" costs. "ths" where the "s" touch was
    on the s/a border becomes "this". This is what Gboard does, and it is the biggest
    remaining win for a fast typist.
-3. **The system's supplementary lexicon:** `requestSupplementaryLexicon` gives a
+3. **(Built: Text Replacements in PR #23, contact names in PR #25.) The system's supplementary lexicon:** `requestSupplementaryLexicon` gives a
    keyboard the person's **contact names** and their **iOS Text Replacements**. Names
    then aren't corrected, and shortcuts they already set up in Settings work in Key
    Palette. Apple documents it for keyboards; check on device that it works without
@@ -109,6 +114,13 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 | Multilingual | Several languages at once | English only | L | Later |
 | One-handed mode | Yes | No | S | Shrink and shift the key area left or right |
 
+## On the docket (the owner's)
+
+- **Select mode:** long-press space to select (last word, sentence, everything), with
+  copy variants and drag-to-adjust. Parked by the owner for later. Open questions
+  first: whether a keyboard can set a selection at all (`UITextDocumentProxy` has no
+  public API for it), and whether copying needs Full Access.
+
 ## Beyond Apple (Key Palette's own)
 
 Already built: **profiles** (vocabulary, phrases, shortcuts, hotkeys per project),
@@ -131,8 +143,7 @@ Next, in the same spirit:
 
 ## Recommended order
 
-1. Autocorrect learning from your typing, plus the supplementary lexicon. This has the
-   biggest effect on day-to-day feel, and both are local and private.
+1. ~~Autocorrect learning from your typing, plus the supplementary lexicon~~ (PR #25).
 2. Field-aware keyboard: the return key label and the email/URL/number layouts
    (long-press accents are in PR #22). These are small and visible every day.
 3. Emoji layer with recents and word→emoji suggestions.
