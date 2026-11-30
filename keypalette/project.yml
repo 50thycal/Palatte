@@ -84,8 +84,9 @@ targets:
           NSExtensionAttributes:
             IsASCIICapable: true
             PrimaryLanguage: en-US
-            # Everything works without Full Access: nothing leaves the phone
-            RequestsOpenAccess: false
+            # Full Access is optional: everything works without it. With it, select mode's
+            # copy and paste also use the system clipboard. Nothing ever leaves the phone.
+            RequestsOpenAccess: true
     entitlements:
       path: Keyboard/Keyboard.entitlements
       properties:

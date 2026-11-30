@@ -21,6 +21,14 @@ public protocol KeyboardHost: AnyObject {
     var hasSelection: Bool { get }
     /// What kind of field this is: the layout, the return key's label, autocorrect.
     var fieldTraits: FieldTraits { get }
+    /// The text the person selected with the system's handles, if any.
+    var selectedText: String? { get }
+    /// Full Access is on: the system clipboard can be used (select mode's copy and paste).
+    var hasFullAccess: Bool { get }
+    /// Put text on the system clipboard (only called with Full Access).
+    func copyToClipboard(_ text: String)
+    /// The system clipboard's text (only read with Full Access, when the person taps Paste).
+    var clipboardText: String? { get }
 }
 
 public extension KeyboardHost {
@@ -28,5 +36,9 @@ public extension KeyboardHost {
     var textIsLanguage: Bool { true }
     var hasSelection: Bool { false }
     var fieldTraits: FieldTraits { FieldTraits() }
+    var selectedText: String? { nil }
+    var hasFullAccess: Bool { false }
+    func copyToClipboard(_ text: String) {}
+    var clipboardText: String? { nil }
 }
 #endif
