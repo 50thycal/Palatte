@@ -119,12 +119,11 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 | Multilingual | Several languages at once | English only | L | Later |
 | One-handed mode | Yes | No | S | Shrink and shift the key area left or right |
 
-## On the docket (the owner's)
+## Select mode (the owner's idea)
 
-- **Select mode:** long-press space to select (last word, sentence, everything), with
-  copy variants and drag-to-adjust. Parked by the owner for later. Open questions
-  first: whether a keyboard can set a selection at all (`UITextDocumentProxy` has no
-  public API for it), and whether copying needs Full Access.
+Built: see `docs/SELECT_MODE.md`. Hold space; pick Word / Sentence / Paragraph / All;
+slide to adjust; then Copy, Cut, Delete, Fix or Aa. Copies go to Key Palette's own clip
+tray, and also to the system clipboard with optional Full Access.
 
 ## Beyond Apple (Key Palette's own)
 

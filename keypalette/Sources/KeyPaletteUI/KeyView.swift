@@ -22,6 +22,8 @@ final class KeyView: UIView {
     var accentsProvider: (() -> [String])?
     /// An accented letter was picked from the strip.
     var onAccent: ((String) -> Void)?
+    /// Space bar only: after a hold (select mode), sliding sideways reports whole-word steps.
+    var onHoldDrag: ((Int) -> Void)?
     /// Space bar only: swipe up, then left for a comma or right (or straight up) for a period.
     var onPunctuation: ((String) -> Void)?
     /// What swiping down types (the opposite case of a tap), read when the swipe starts; nil: no swipe down.
@@ -59,6 +61,8 @@ final class KeyView: UIView {
     static let swipeDown: CGFloat = 26
     static let trackpadStart: CGFloat = 10
     static let trackpadStep: CGFloat = 9
+    /// How far a held space slides per word of selection
+    static let selectStep: CGFloat = 22
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -149,6 +153,17 @@ final class KeyView: UIView {
         let dy = p.y - start.y
 
         if onTrackpad != nil {
+            // Space bar held: select mode is open, and sliding moves the selection's edge by words
+            if mode == .hold {
+                if let onHoldDrag {
+                    let steps = Int((p.x - lastX) / Self.selectStep)
+                    if steps != 0 {
+                        onHoldDrag(steps)
+                        lastX += CGFloat(steps) * Self.selectStep
+                    }
+                }
+                return
+            }
             // Space bar: up first (then left or right) is punctuation; sideways first is the cursor
             if onPunctuation != nil, mode == .tap, dy < -Self.swipeUp, abs(dy) > abs(dx) {
                 mode = .punct

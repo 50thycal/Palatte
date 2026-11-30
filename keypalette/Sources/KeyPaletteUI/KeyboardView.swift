@@ -56,6 +56,15 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
     }
     private var emojiPanel: EmojiPanelView?
+    /// Select mode (hold space): the session and its panel over the letter rows.
+    private var selectSession: SelectSession?
+    private var selectPanel: SelectPanelView?
+    /// Text copied or cut in select mode, kept in this process's own defaults.
+    private var clips: ClipStore = {
+        guard let d = UserDefaults.standard.data(forKey: "clips"),
+              let c = try? JSONDecoder().decode(ClipStore.self, from: d) else { return ClipStore() }
+        return c
+    }()
     /// Recently used emoji, kept in this process's own defaults (no Full Access needed).
     private var emojiRecents: EmojiRecents = {
         guard let d = UserDefaults.standard.data(forKey: "emojiRecents"),
@@ -209,7 +218,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.onRepeat = { [weak self] in self?.backspace() }
                 k.onWordDelete = { [weak self] in self?.deleteWord() }
             case .space:
-                k.configure(text: "space", style: .letter, fontSize: 16)
+                k.configure(text: "space", style: .letter, fontSize: 16, hasHold: true)
+                // Hold space for select mode; keep holding and slide to grow or shrink the selection
+                k.onHold = { [weak self] in self?.openSelect() }
+                k.onHoldDrag = { [weak self] steps in self?.dragSelection(steps) }
                 k.onTap = { [weak self] in self?.space() }
                 k.onTrackpad = { [weak self] steps in self?.host?.moveCursor(by: steps) }
                 // Punctuation lives on the space bar: swipe up, then left (,) or right (.)
@@ -326,6 +338,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             layoutRow(hotkeyViews, widths: hotkeyViews.map { _ in 1 }, y: y, height: m.hotH, left: left, width: width, gap: m.gap - 1)
             y += m.hotH + m.gap
         }
+        if let panel = selectPanel {
+            // Over the letter rows; the bottom row (space, return) stays usable
+            panel.frame = CGRect(x: left, y: y, width: width, height: 3 * m.rowH + 2 * m.gap)
+            bringSubviewToFront(panel)
+        }
         if let panel = emojiPanel {
             // The emoji grid takes the key rows' place
             panel.frame = CGRect(x: left, y: y, width: width, height: 4 * m.rowH + 3 * m.gap)
@@ -352,6 +369,71 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             k.frame = CGRect(x: x, y: y, width: kw, height: height)
             x += kw + gap
         }
+    }
+
+    // MARK: Select mode
+
+    private func openSelect() {
+        guard let host, field.isLanguage || !(host.selectedText ?? "").isEmpty else { return }
+        let session = SelectSession(before: host.contextBefore, after: host.contextAfter, systemSelection: host.selectedText)
+        selectSession = session
+        let panel = selectPanel ?? SelectPanelView()
+        if selectPanel == nil {
+            panel.onScope = { [weak self] scope in
+                self?.selectSession?.setScope(scope)
+                self?.redrawSelect()
+            }
+            panel.onToggleEdge = { [weak self] in
+                self?.selectSession?.toggleEdge()
+                self?.redrawSelect()
+            }
+            panel.onAction = { [weak self] action in self?.performSelect(action) }
+            panel.onSystemPaste = { [weak self] in
+                guard let self, let text = self.host?.clipboardText, !text.isEmpty else { return }
+                self.performSelect(.paste(text))
+            }
+            panel.onDone = { [weak self] in self?.closeSelect() }
+            addSubview(panel)
+            selectPanel = panel
+        }
+        UIDevice.current.playInputClick()
+        redrawSelect()
+        setNeedsLayout()
+    }
+
+    private func dragSelection(_ steps: Int) {
+        guard let s = selectSession else { return }
+        // Sliding away from the moving edge grows the selection: left for the start, right for the end
+        s.drag(words: s.edge == .start ? -steps : steps)
+        redrawSelect()
+    }
+
+    private func redrawSelect() {
+        guard let s = selectSession, let panel = selectPanel else { return }
+        panel.show(s, clips: clips.clips, canPasteSystem: host?.hasFullAccess ?? false)
+    }
+
+    private func performSelect(_ action: SelectSession.Action) {
+        guard let host, let s = selectSession else { return }
+        let result = s.perform(action, fixer: brain.fixer)
+        for e in result.edits { host.perform(e) }
+        if let copied = result.copied {
+            clips.add(copied)
+            if let d = try? JSONEncoder().encode(clips) { UserDefaults.standard.set(d, forKey: "clips") }
+            if host.hasFullAccess { host.copyToClipboard(copied) }
+        }
+        if !result.edits.isEmpty {
+            brain.session.noteExternalInsert()
+            afterEdit()
+        }
+        if result.staysOpen { redrawSelect() } else { closeSelect() }
+    }
+
+    private func closeSelect() {
+        selectSession = nil
+        selectPanel?.removeFromSuperview()
+        selectPanel = nil
+        setNeedsLayout()
     }
 
     // MARK: Emoji
@@ -386,6 +468,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// No dead space: a touch anywhere in the key area belongs to the nearest key, so
     /// the gaps between keys (and the edges) still type instead of dropping the tap.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Select mode's panel covers the letter rows: its touches are its own, not the keys' below
+        if let panel = selectPanel, panel.frame.contains(point) {
+            return panel.hitTest(convert(point, to: panel), with: event) ?? panel
+        }
         let keys = hotkeyViews + rowViews.flatMap { $0 }
         guard bounds.contains(point), !isHidden, isUserInteractionEnabled,
               let top = keys.map({ $0.frame.minY }).min(), point.y >= top - 3 else {
@@ -432,6 +518,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private func space() {
         guard let host else { return }
+        if selectSession != nil { closeSelect(); return }
         host.perform(brain.session.space(before: host.contextBefore))
         if currentLayer != .letters {
             currentLayer = .letters

@@ -39,6 +39,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
                            noAutocapitalization: p.autocapitalizationType == UITextAutocapitalizationType.none)
     }
 
+    var selectedText: String? { textDocumentProxy.selectedText }
+
+    // `hasFullAccess` is UIInputViewController's own: Full Access is optional, and only
+    // lets select mode use the system clipboard.
+
+    func copyToClipboard(_ text: String) {
+        guard hasFullAccess else { return }
+        UIPasteboard.general.string = text
+    }
+
+    /// Read only when the person taps Paste (iOS may show its paste notice then).
+    var clipboardText: String? { hasFullAccess ? UIPasteboard.general.string : nil }
+
     /// Key morph and learning step aside where the text isn't language: web addresses,
     /// email addresses and numbers must be typed exactly.
     var textIsLanguage: Bool { fieldTraits.isLanguage }

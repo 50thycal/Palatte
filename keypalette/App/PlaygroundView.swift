@@ -62,6 +62,15 @@ struct PlaygroundTextView: UIViewRepresentable {
         var showsGlobeKey: Bool { false }
         var hasSelection: Bool { (textView?.selectedRange.length ?? 0) > 0 }
 
+        // The app itself can always use the clipboard, so select mode's copy and paste work fully here
+        var selectedText: String? {
+            guard let tv = textView, let r = tv.selectedTextRange, !r.isEmpty else { return nil }
+            return tv.text(in: r)
+        }
+        var hasFullAccess: Bool { true }
+        func copyToClipboard(_ text: String) { UIPasteboard.general.string = text }
+        var clipboardText: String? { UIPasteboard.general.string }
+
         var contextBefore: String {
             guard let tv = textView, let sel = tv.selectedTextRange,
                   let r = tv.textRange(from: tv.beginningOfDocument, to: sel.start),

@@ -46,7 +46,7 @@ struct SetupView: View {
                         }
                 }
                 Section("Good to know") {
-                    Text("Key Palette works without “Allow Full Access”: nothing you type leaves your phone.")
+                    Text("Key Palette works fully without “Allow Full Access”. Turning it on only lets select mode (hold the space bar) copy to and paste from the iPhone clipboard; otherwise copies go to Key Palette's own clip tray. Either way, nothing you type leaves your phone.")
                     Text("It doesn't appear in password fields: iOS always uses its own keyboard there.")
                     Text("For voice dictation, tap 🌐 to switch to Apple's keyboard and use its microphone.")
                 }
