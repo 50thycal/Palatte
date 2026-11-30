@@ -212,8 +212,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         if let action = def.action {
             switch action {
             case .shift:
-                let glyph = shift == .lock ? "⇪" : (shift == .once ? "⬆︎" : "⇧")
-                k.configure(text: glyph, style: .action, accessibilityLabel: "Shift")
+                k.configure(text: shiftGlyph, style: .action, accessibilityLabel: "Shift")
                 k.onTap = { [weak self] in self?.tapShift() }
             case .backspace:
                 k.configure(text: "⌫", style: .action, accessibilityLabel: "Delete")
@@ -522,7 +521,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         if shift == .once {
             shift = .off
             // the keys show capitals while shift is on: show lowercase again
-            if currentLayer == .letters { rebuild() }
+            relabelShift()
         }
         afterEdit(.letter)
     }
@@ -595,7 +594,25 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             shift = shift == .off ? .once : .off
         }
         lastShiftTap = now
-        rebuild()
+        relabelShift()
+    }
+
+    private var shiftGlyph: String { shift == .lock ? "⇪" : (shift == .once ? "⬆︎" : "⇧") }
+
+    /// Shift changed: show capitals or lowercase on the keys that are already there. Rebuilding
+    /// the keys instead would remove one a second finger is still holding: its lift would
+    /// never arrive (a lost letter) and its pop-up would stay on screen.
+    private func relabelShift() {
+        guard currentLayer == .letters else { return }
+        for (r, row) in rowDefs.enumerated() where r < rowViews.count {
+            for (i, def) in row.enumerated() where i < rowViews[r].count {
+                if def.action == .shift {
+                    rowViews[r][i].setText(shiftGlyph)
+                } else if let ch = def.char {
+                    rowViews[r][i].setText(shift != .off ? ch.uppercased() : ch)
+                }
+            }
+        }
     }
 
     private enum EditKind { case letter, backspace, other }
@@ -621,7 +638,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         let want: Shift = brain.session.shouldCapitalize(before: before) ? .once : .off
         if want != shift {
             shift = want
-            if currentLayer == .letters { rebuild() }
+            relabelShift()
         } else if currentLayer == .letters && shift == .off {
             // labels are already lowercase
         }

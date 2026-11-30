@@ -115,6 +115,24 @@ final class KeyView: UIView {
         setNeedsLayout()
     }
 
+    /// Change what the key shows without touching its state (a finger may be holding it).
+    func setText(_ text: String) {
+        label.text = text
+        accessibilityLabel = text
+    }
+
+    /// If the key is taken off the keyboard while a finger is down on it, its pop-ups would
+    /// stay behind (they live in the keyboard view, not in the key): take them away now.
+    override func willMove(toSuperview newSuperview: UIView?) {
+        super.willMove(toSuperview: newSuperview)
+        if newSuperview == nil {
+            holdTimer?.invalidate()
+            repeatTimer?.invalidate()
+            hideBubble(animated: false)
+            hideStrip(animated: false)
+        }
+    }
+
     /// Small hint characters in the top corners (space bar: "," left, "." right).
     func setCorners(left: String?, right: String?) {
         leftCorner.text = left
@@ -391,6 +409,10 @@ final class KeyView: UIView {
         }
         bubble = v
         bubbleLabel = l
+        // Safety net: a pop-up is never meant to outlast a press by seconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak v] in
+            if let v, self?.bubble === v { self?.hideBubble() }
+        }
     }
 
     /// Swiping up turns the pop-up into the alternate character (and back).
@@ -416,7 +438,7 @@ final class KeyView: UIView {
         bubble = nil
         bubbleLabel = nil
         if animated {
-            UIView.animate(withDuration: 0.08, delay: 0.03, options: [.allowUserInteraction]) {
+            UIView.animate(withDuration: 0.08, delay: 0.03, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 v.alpha = 0
                 v.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
             } completion: { _ in v.removeFromSuperview() }
@@ -546,11 +568,12 @@ final class KeyView: UIView {
         }
     }
 
-    private func hideStrip() {
+    private func hideStrip(animated: Bool = true) {
         guard let v = strip else { return }
         strip = nil
         stripCells = []
         stripChoices = []
+        guard animated else { v.removeFromSuperview(); return }
         UIView.animate(withDuration: 0.08, delay: 0, options: [.allowUserInteraction]) {
             v.alpha = 0
         } completion: { _ in v.removeFromSuperview() }
