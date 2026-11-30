@@ -107,8 +107,8 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 |---|---|---|---|---|
 | Emoji | Full emoji keyboard, emoji prediction | None (🌐 to switch) | M | An emoji layer with categories and recents. Suggest the emoji for a word in the bar ("pizza" → 🍕) |
 | Long-press accents | Yes | In PR #22 (hold a letter key: an accents strip) | — | Also in #22: swipe left on delete for word delete, swipe down for capitals |
-| Return key label | Send / Search / Go / Done, from `returnKeyType` | Built (PR #27): the field's label, in blue when it isn't "return" | — | |
-| Field-aware layouts | @ and . in email fields, .com/ in URL fields, number pad in number fields | Built (PR #27): URL row (. / .com, no space), email row (space @ .), number/decimal/phone pads; no autocorrect, capitals or word suggestions there | — | Numbers-and-punctuation fields open on the numbers layer |
+| Return key label | Send / Search / Go / Done, from `returnKeyType` | Built (PR #28): the field's label, in blue when it isn't "return" | — | |
+| Field-aware layouts | @ and . in email fields, .com/ in URL fields, number pad in number fields | Built (PR #28): URL row (. / .com, no space), email row (space @ .), number/decimal/phone pads; no autocorrect, capitals or word suggestions there | — | Numbers-and-punctuation fields open on the numbers layer |
 | Haptics | Typing haptics | None (needs Full Access) | S | Optional: offer haptics as the one reason to grant Full Access, explained honestly |
 | Swipe typing (QuickPath) | Yes | None | L | A shape decoder over the word list. Key morph's touch model is the start of it |
 | Undo / redo | Shake, three-finger swipe | Backspace undoes the last autocorrect only | M | An undo stack of `Edit`s; the hotkey row can host ↶ |
