@@ -210,6 +210,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.onWordDelete = { [weak self] in self?.deleteWord() }
             case .space:
                 k.configure(text: "space", style: .letter, fontSize: 16)
+                k.setCorners(left: ",", right: ".")
                 k.onTap = { [weak self] in self?.space() }
                 k.onTrackpad = { [weak self] steps in self?.host?.moveCursor(by: steps) }
                 // Punctuation lives on the space bar: swipe up, then left (,) or right (.)
