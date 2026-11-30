@@ -219,6 +219,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.onWordDelete = { [weak self] in self?.deleteWord() }
             case .space:
                 k.configure(text: "space", style: .letter, fontSize: 16, hasHold: true)
+                k.setCorners(left: ",", right: ".")
                 // Hold space for select mode; keep holding and slide to grow or shrink the selection
                 k.onHold = { [weak self] in self?.openSelect() }
                 k.onHoldDrag = { [weak self] steps in self?.dragSelection(steps) }
