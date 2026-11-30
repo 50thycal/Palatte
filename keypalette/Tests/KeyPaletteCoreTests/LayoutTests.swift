@@ -18,6 +18,17 @@ final class LayoutTests: XCTestCase {
         }
     }
 
+    func testCommaAndPeriodAreGesturesOnTheSpaceBarNotKeys() {
+        for layer in [LayerName.letters, .numbers, .symbols] {
+            let last = Layouts.rows(layer).last!
+            XCTAssertNil(last.first { $0.char == "," || $0.char == "." }, "\(layer)")
+            let space = last.first { $0.action == .space }!
+            XCTAssertEqual(space.width, 6.6, accuracy: 0.001)
+            // the row keeps its total width: the space bar took the two keys' room
+            XCTAssertEqual(last.map(\.width).reduce(0, +), 10.0, accuracy: 0.001)
+        }
+    }
+
     func testNeighboursAreSymmetricAndPhysical() {
         XCTAssertTrue(Layouts.neighbours["q"]!.contains("w"))
         XCTAssertTrue(Layouts.neighbours["w"]!.contains("q"))

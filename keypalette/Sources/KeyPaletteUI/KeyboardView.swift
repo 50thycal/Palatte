@@ -179,6 +179,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.configure(text: "space", style: .letter, fontSize: 16)
                 k.onTap = { [weak self] in self?.space() }
                 k.onTrackpad = { [weak self] steps in self?.host?.moveCursor(by: steps) }
+                // Punctuation lives on the space bar: swipe up, then left (,) or right (.)
+                k.onPunctuation = { [weak self] p in self?.typeCharacter(p) }
             case .enter:
                 k.configure(text: "return", style: .action, fontSize: 16)
                 k.onTap = { [weak self] in self?.returnKey() }

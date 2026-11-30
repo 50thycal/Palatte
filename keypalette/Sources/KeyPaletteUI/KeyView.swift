@@ -6,7 +6,7 @@ import UIKit
 final class KeyView: UIView {
     enum Style { case letter, action, hot, plain }
 
-    private enum Mode { case tap, alt, down, hold, trackpad, repeating, accents, wordSwipe }
+    private enum Mode { case tap, alt, down, hold, trackpad, repeating, accents, wordSwipe, punct }
 
     var onPress: (() -> Void)?
     var onTap: (() -> Void)?
@@ -22,6 +22,8 @@ final class KeyView: UIView {
     var accentsProvider: (() -> [String])?
     /// An accented letter was picked from the strip.
     var onAccent: ((String) -> Void)?
+    /// Space bar only: swipe up, then left for a comma or right (or straight up) for a period.
+    var onPunctuation: ((String) -> Void)?
     /// What swiping down types (the opposite case of a tap), read when the swipe starts; nil: no swipe down.
     var downProvider: (() -> String?)?
     var onDown: (() -> Void)?
@@ -51,6 +53,8 @@ final class KeyView: UIView {
     static let wordSwipeStart: CGFloat = 26
     static let wordSwipeStep: CGFloat = 34
     static let swipeUp: CGFloat = 22
+    /// Sideways travel after swiping up on space that picks the comma instead of the period
+    static let punctuationSide: CGFloat = 14
     /// A little longer than swipe up: fast typing drags downwards by accident more often
     static let swipeDown: CGFloat = 26
     static let trackpadStart: CGFloat = 10
@@ -145,6 +149,21 @@ final class KeyView: UIView {
         let dy = p.y - start.y
 
         if onTrackpad != nil {
+            // Space bar: up first (then left or right) is punctuation; sideways first is the cursor
+            if onPunctuation != nil, mode == .tap, dy < -Self.swipeUp, abs(dy) > abs(dx) {
+                mode = .punct
+                holdTimer?.invalidate()
+                showPunctuationStrip()
+            }
+            if mode == .punct {
+                if dy > -Self.swipeUp / 2 {
+                    mode = .tap   // the finger came back down: cancel
+                    hideStrip()
+                } else {
+                    select(dx < -Self.punctuationSide ? 0 : 1)
+                }
+                return
+            }
             if mode == .tap && abs(dx) > Self.trackpadStart {
                 mode = .trackpad
                 holdTimer?.invalidate()
@@ -215,13 +234,14 @@ final class KeyView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let finished = mode
-        let picked = finished == .accents && stripSelected < stripChoices.count ? stripChoices[stripSelected] : nil
+        let picked = (finished == .accents || finished == .punct) && stripSelected < stripChoices.count ? stripChoices[stripSelected] : nil
         cleanup()
         switch finished {
         case .tap: onTap?()
         case .alt: onAlt?()
         case .down: onDown?()
         case .accents: if let picked { onAccent?(picked) }
+        case .punct: if let picked { onPunctuation?(picked) }
         case .hold, .trackpad, .repeating, .wordSwipe: break
         }
     }
@@ -349,13 +369,37 @@ final class KeyView: UIView {
         let rightHalf = key.midX > host.bounds.width / 2
         // On the right half the strip grows leftwards, with the first accent still over the key
         let choices = rightHalf ? Array(list.reversed()) : list
-        stripChoices = choices
         let cellW: CGFloat = 38
         let h = min(max(key.height, 34), max(key.minY - 4, 34))
         let w = cellW * CGFloat(choices.count)
         var x = rightHalf ? key.maxX - w : key.minX
         x = min(max(x, 2), host.bounds.width - w - 2)
-        let v = UIView(frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h))
+        presentStrip(choices, cellW: cellW, frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h), in: host)
+        // Start on the accent over the key
+        let overKey = rightHalf ? choices.count - 1 : 0
+        select(overKey)
+    }
+
+    /// Space bar, swiped up: a small two-cell strip with the comma on the left and the period
+    /// on the right, above the finger. Straight up types the period.
+    private func showPunctuationStrip() {
+        guard let host = superview else { return }
+        let key = convert(bounds, to: host)
+        let touchX = convert(start, to: host).x
+        let cellW: CGFloat = 46
+        let h = min(max(key.height, 38), max(key.minY - 4, 38))
+        let w = cellW * 2
+        let x = min(max(touchX - w / 2, 2), host.bounds.width - w - 2)
+        presentStrip([",", "."], cellW: cellW, frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h), in: host)
+        select(1)
+    }
+
+    /// A pop-up strip of cells, one per choice (accents, punctuation).
+    private func presentStrip(_ choices: [String], cellW: CGFloat, frame: CGRect, in host: UIView) {
+        hideStrip()
+        stripChoices = choices
+        let h = frame.height
+        let v = UIView(frame: frame)
         v.isUserInteractionEnabled = false
         v.backgroundColor = Theme.bubble
         v.layer.cornerRadius = 8
@@ -384,9 +428,6 @@ final class KeyView: UIView {
             v.alpha = 1
             v.transform = .identity
         }
-        // Start on the accent over the key
-        let overKey = rightHalf ? choices.count - 1 : 0
-        select(overKey)
     }
 
     private func updateStripSelection(at p: CGPoint) {
