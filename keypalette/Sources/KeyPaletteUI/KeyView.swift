@@ -61,6 +61,8 @@ final class KeyView: UIView {
     static let swipeUp: CGFloat = 22
     /// Sideways travel after swiping up on space that picks the comma instead of the period
     static let punctuationSide: CGFloat = 14
+    /// Further sideways than this picks the outer cell: "!" on the left, "?" on the right
+    static let punctuationFar: CGFloat = 52
     /// A little longer than swipe up: fast typing drags downwards by accident more often
     static let swipeDown: CGFloat = 26
     static let trackpadStart: CGFloat = 10
@@ -186,7 +188,7 @@ final class KeyView: UIView {
                     mode = .tap   // the finger came back down: cancel
                     hideStrip()
                 } else {
-                    select(dx < -Self.punctuationSide ? 0 : 1)
+                    select(Self.punctuationCell(dx: dx))
                 }
                 return
             }
@@ -455,18 +457,28 @@ final class KeyView: UIView {
         select(overKey)
     }
 
-    /// Space bar, swiped up: a small two-cell strip with the comma on the left and the period
-    /// on the right, above the finger. Straight up types the period.
+    /// Which of the strip's cells ("!" "," "." "?") a sideways offset picks. Straight up and a
+    /// little to the right stay the period; a little to the left is the comma.
+    static func punctuationCell(dx: CGFloat) -> Int {
+        if dx < -punctuationFar { return 0 }
+        if dx < -punctuationSide { return 1 }
+        if dx > punctuationFar { return 3 }
+        return 2
+    }
+
+    /// Space bar, swiped up: a small strip above the finger with "!" "," "." "?". The period
+    /// is under the finger's start: straight up or slightly right types it; slightly left is
+    /// the comma; further left is "!" and further right is "?".
     private func showPunctuationStrip() {
         guard let host = superview else { return }
         let key = convert(bounds, to: host)
         let touchX = convert(start, to: host).x
-        let cellW: CGFloat = 46
+        let cellW: CGFloat = 52
         let h = min(max(key.height, 38), max(key.minY - 4, 38))
-        let w = cellW * 2
+        let w = cellW * 4
         let x = min(max(touchX - w / 2, 2), host.bounds.width - w - 2)
-        presentStrip([",", "."], cellW: cellW, frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h), in: host)
-        select(1)
+        presentStrip(["!", ",", ".", "?"], cellW: cellW, frame: CGRect(x: x, y: max(0, key.minY - 4 - h), width: w, height: h), in: host)
+        select(2)
     }
 
     /// A pop-up strip of cells, one per choice (accents, punctuation).
