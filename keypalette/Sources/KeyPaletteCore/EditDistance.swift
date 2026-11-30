@@ -29,7 +29,7 @@ enum EditDistance {
 
     @inline(__always) private static func clamp(_ b: UInt8) -> Int { min(127, Int(b)) }
 
-    private static func isNeighbour(_ a: UInt8, _ b: UInt8) -> Bool {
+    static func isNeighbour(_ a: UInt8, _ b: UInt8) -> Bool {
         neighbourTable[clamp(a) * 128 + clamp(b)]
     }
 
@@ -67,10 +67,18 @@ enum EditDistance {
     struct Typed {
         let bytes: [UInt8]
         let del: [Double]
-        init(_ word: String) {
+        /// Per-position substitution costs from where the finger landed (128 per
+        /// position), or nil to use the fixed table.
+        let spatial: [Double]?
+        init(_ word: String, touches: TouchTrace? = nil) {
             let b = Array(word.utf8)
             bytes = b
             del = (0..<b.count).map { EditDistance.delCost(b, $0) }
+            if let touches, touches.matches(word), touches.points.count == b.count {
+                spatial = touches.substitutionRows(base: EditDistance.sub, neighbour: EditDistance.isNeighbour)
+            } else {
+                spatial = nil
+            }
         }
     }
 
@@ -97,16 +105,18 @@ enum EditDistance {
         if m >= 1 { for j in 1...m { prev[j] = prev[j - 1] + scratch.ins[j - 1] } }
         if n == 0 { return prev[m] }
 
+        // The fixed table, or this word's own spatial rows (same layout, one row per position)
+        let table = typed.spatial ?? sub
         for i in 1...n {
             let del = typed.del[i - 1]
             let t = clamp(typed.bytes[i - 1])
-            let tRow = t * 128
+            let tRow = typed.spatial == nil ? t * 128 : (i - 1) * 128
             cur[0] = prev[0] + del
             var rowMin = cur[0]
             if m >= 1 {
                 for j in 1...m {
                     let g = clamp(target[j - 1])
-                    var v = prev[j - 1] + sub[tRow + g]
+                    var v = prev[j - 1] + table[tRow + g]
                     let d = prev[j] + del
                     if d < v { v = d }
                     let a = cur[j - 1] + scratch.ins[j - 1]

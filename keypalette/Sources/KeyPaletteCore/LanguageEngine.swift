@@ -100,7 +100,10 @@ public final class LanguageEngine {
     // MARK: Autocorrect
 
     /// The corrected word, or nil to leave it alone.
-    public func correct(_ word: String, sentenceStart: Bool = false, contextCounts: [String: Double]? = nil) -> String? {
+    /// `touches`: where the finger landed for each letter of `word` (see `TouchTrace`);
+    /// substitutions then cost what the touches say instead of the fixed neighbour table.
+    public func correct(_ word: String, sentenceStart: Bool = false, contextCounts: [String: Double]? = nil,
+                        touches: TouchTrace? = nil) -> String? {
         if word.isEmpty || word.contains(where: { $0.isNumber || $0 == "_" }) { return nil }
         let lower = word.lowercased()
 
@@ -126,7 +129,7 @@ public final class LanguageEngine {
         let maxCost = EditDistance.maxCost(forLength: len)
         if maxCost == 0 { return nil }
 
-        let typed = EditDistance.Typed(lower)
+        let typed = EditDistance.Typed(lower, touches: touches)
         let lowerChars = Array(lower)
         var best: String?
         var bestScore = -Double.infinity
