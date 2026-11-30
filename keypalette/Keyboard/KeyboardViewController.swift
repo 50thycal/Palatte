@@ -52,7 +52,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     override func viewDidLoad() {
         super.viewDidLoad()
         let profiles = loadProfiles()
-        let brain = Brain(words: Self.loadWords(), profile: profiles.first ?? .plain)
+        let brain = Brain(words: Self.loadWords(), lexicon: Self.loadLexicon(), profile: profiles.first ?? .plain)
         brain.engine.learned = Set(store.learnedWords())
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
@@ -129,6 +129,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
             list = ProfileStore.profiles(in: dir)
         }
         return [.plain] + list
+    }
+
+    /// Every valid English word, so autocorrect leaves real words alone (about 1.5 MB).
+    private static func loadLexicon() -> Lexicon? {
+        Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
     }
 
     private static func loadWords() -> [String] {

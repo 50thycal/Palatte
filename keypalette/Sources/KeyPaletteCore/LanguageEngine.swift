@@ -37,6 +37,9 @@ public final class LanguageEngine {
     /// Words the person explicitly kept (un-corrected).
     public var learned: Set<String> = []
     public var phraseModel: PhraseModel?
+    /// Every valid English word (105k, US and UK): never "corrected". Optional so a
+    /// host can run without it (it falls back to the ranked list alone).
+    public var lexicon: Lexicon?
 
     private static let defaultStarters = ["I", "The", "I'm", "We", "It", "This", "What", "So"]
     public var starters: [String] = LanguageEngine.defaultStarters
@@ -73,7 +76,7 @@ public final class LanguageEngine {
 
     public func isKnown(_ word: String) -> Bool {
         let w = word.lowercased()
-        return rankOf[w] != nil || learned.contains(w) || (personal[w] ?? 0) >= 2
+        return rankOf[w] != nil || learned.contains(w) || (personal[w] ?? 0) >= 2 || (lexicon?.contains(w) ?? false)
     }
 
     /// Give `word` the capitalisation pattern of `template`.
@@ -101,6 +104,11 @@ public final class LanguageEngine {
             return fix.hasPrefix("I") ? fix : Self.matchCase(template: word, word: fix)
         }
 
+        // Run-together words ("alot", "everytime") are split even though word lists
+        // built from real text contain them
+        if let fix = CommonMisspellings.fixes[lower], !learned.contains(lower) {
+            return Self.matchCase(template: word, word: fix)
+        }
         if isKnown(lower) { return nil }
         // Acronyms and mid-sentence capitalised words are probably names
         if word.count > 1 && word == word.uppercased() { return nil }
@@ -126,12 +134,14 @@ public final class LanguageEngine {
             }
         }
 
-        for l in max(1, len - 2)...(len + 2) {
+        for l in max(1, len - (len <= 5 ? 1 : 2))...(len + 2) {
             for entry in byLength[l] ?? [] {
                 let c = entry.bytes
                 // Cheap filters before the full edit-distance computation
                 if len < 6 {
-                    if c[0] != typed.bytes[0] && !Self.neighbours(of: lowerChars[0], contains: entry.text.first) { continue }
+                    // the first letter (or a neighbour), or the first two letters swapped ("iwth")
+                    if c[0] != typed.bytes[0] && !Self.neighbours(of: lowerChars[0], contains: entry.text.first)
+                        && !(c.count > 1 && c[0] == typed.bytes[1] && c[1] == typed.bytes[0]) { continue }
                 } else {
                     if c[0] != typed.bytes[0] && c[1] != typed.bytes[1] && c[0] != typed.bytes[1] { continue }
                 }
@@ -141,8 +151,24 @@ public final class LanguageEngine {
         for (cand, count) in personal where count >= 2 && abs(cand.count - len) <= 2 && rankOf[cand] == nil {
             consider(cand, Array(cand.utf8))
         }
+        // Sound-alike respellings ("fone" -> "phone"): strong evidence when one lands on
+        // a common word, because the typed word is not a word itself
+        for (v, credit) in Phonetic.variants(of: lower) {
+            guard let rank = rankOf[v], rank < Self.phoneticMaxRank else { continue }
+            var score = logPrior(v) + credit - Self.phoneticCost
+            if let c = contextCounts?[v] { score += 2 * c }
+            if score > bestScore {
+                bestScore = score
+                best = v
+            }
+        }
         return best.map { Self.matchCase(template: word, word: $0) }
     }
+
+    /// A respelling must land on one of the most common words. It costs this much
+    /// (in log-prior units; one full edit costs 3) less its rules' credit.
+    static let phoneticMaxRank = 15000
+    static let phoneticCost = 0.0
 
     private static func neighbours(of a: Character, contains b: Character?) -> Bool {
         guard let b else { return false }

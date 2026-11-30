@@ -20,3 +20,14 @@ enum Contractions {
         "wouldve": "would've", "couldve": "could've", "shouldve": "should've",
     ]
 }
+
+/// Words people run together, and a few misspellings no general rule reaches.
+enum CommonMisspellings {
+    static let fixes: [String: String] = [
+        "alot": "a lot", "alittle": "a little", "eachother": "each other", "everytime": "every time",
+        "aswell": "as well", "infact": "in fact", "incase": "in case", "inspite": "in spite",
+        "atleast": "at least", "noone": "no one", "thankyou": "thank you", "ofcourse": "of course",
+        "wensday": "wednesday", "wendsday": "wednesday", "wednsday": "wednesday",
+        "dosent": "doesn't", "dosen't": "doesn't", "doesnt'": "doesn't",
+    ]
+}

@@ -40,7 +40,7 @@ enum EditDistance {
         let prev: UInt8? = i > 0 ? typed[i - 1] : nil
         let next: UInt8? = i + 1 < typed.count ? typed[i + 1] : nil
         if (prev.map { isNeighbour(ch, $0) } ?? false) || (next.map { isNeighbour(ch, $0) } ?? false) {
-            return 0.6                                           // brushed a neighbour
+            return 0.7                                           // brushed a neighbour
         }
         return 1
     }
@@ -54,7 +54,7 @@ enum EditDistance {
         if ch == UInt8(ascii: "g") && j == m - 1 && endsWith(target, "ing") { return 0.3 } // "lookin"
         if ch == UInt8(ascii: "e") && j == m - 2 && endsWith(target, "ed") { return 0.5 }  // "happend"
         if "aeiou".utf8.contains(ch) { return 0.75 }             // skipped vowel
-        return 1
+        return 0.85                                              // missed a key
     }
 
     private static func endsWith(_ bytes: [UInt8], _ suffix: String) -> Bool {
