@@ -112,3 +112,28 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(try! JSONDecoder().decode(ClipStore.self, from: data), c)
     }
 }
+
+final class SelectionPreviewTests: XCTestCase {
+    func testPreviewShowsTheSelectionInItsPlace() {
+        let s = SelectSession(before: "we sail at dawn and the sh", after: "ip leaves port today")
+        let p = s.preview()
+        XCTAssertEqual(p.selected, "ship")
+        XCTAssertEqual(p.before, "we sail at dawn and the ")
+        XCTAssertEqual(p.after, " leaves port today")
+    }
+
+    func testLongContextIsCutAtAWord() {
+        let s = SelectSession(before: String(repeating: "alpha beta ", count: 10) + "word", after: " " + String(repeating: "gamma delta ", count: 10))
+        let p = s.preview(around: 20)
+        XCTAssertTrue(p.before.hasPrefix("…"))
+        XCTAssertTrue(p.after.hasSuffix("…"))
+        XCTAssertFalse(p.before.dropFirst().hasPrefix(" "))
+        XCTAssertLessThanOrEqual(p.before.count, 21)
+        XCTAssertEqual(p.selected, "word")
+    }
+
+    func testSystemSelectionHasNoContext() {
+        let p = SelectSession(before: "x", after: "y", systemSelection: "picked").preview()
+        XCTAssertEqual(p.before + "|" + p.selected + "|" + p.after, "|picked|")
+    }
+}

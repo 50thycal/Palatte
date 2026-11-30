@@ -126,8 +126,8 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
 
 ## Select mode (the owner's idea)
 
-Built: see `docs/SELECT_MODE.md`. Hold space; pick Word / Sentence / Paragraph / All;
-slide to adjust; then Copy, Cut, Delete, Fix or Aa. Copies go to Key Palette's own clip
+Built: see `docs/SELECT_MODE.md`. Tap ⌶ in the bar; pick Word / Sentence / Paragraph / All;
+slide on the preview or tap − + to adjust; then Copy, Cut, Delete, Fix or Aa. Copies go to Key Palette's own clip
 tray, and also to the system clipboard with optional Full Access.
 
 ## Beyond Apple (Key Palette's own)

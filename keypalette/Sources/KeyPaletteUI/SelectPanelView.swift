@@ -9,6 +9,10 @@ import KeyPaletteCore
 final class SelectPanelView: UIView {
     var onScope: ((SelectScope) -> Void)?
     var onToggleEdge: (() -> Void)?
+    /// − / + : shrink or grow the selection by a word at the moving edge.
+    var onAdjust: ((Int) -> Void)?
+    /// A finger sliding on the preview, in whole-word steps (negative: left).
+    var onSlide: ((Int) -> Void)?
     var onAction: ((SelectSession.Action) -> Void)?
     var onDone: (() -> Void)?
     /// Paste from the system clipboard (only offered with Full Access).
@@ -33,11 +37,14 @@ final class SelectPanelView: UIView {
         preview.numberOfLines = 3
         preview.font = .systemFont(ofSize: 15)
         preview.textColor = Theme.text
-        preview.lineBreakMode = .byTruncatingMiddle
+        preview.lineBreakMode = .byTruncatingHead
+        // Slide a finger along the preview to grow or shrink the selection
+        preview.isUserInteractionEnabled = true
+        preview.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(slide(_:))))
         addSubview(preview)
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = Theme.muted
-        hint.text = "Hold space and slide to grow or shrink"
+        hint.text = "Slide on the text, or tap − + to change the selection"
         addSubview(hint)
 
         for s in [scopes, actions] {
@@ -55,6 +62,15 @@ final class SelectPanelView: UIView {
         style(edgeButton, title: "◀ start")
         edgeButton.addAction(UIAction { [weak self] _ in self?.onToggleEdge?() }, for: .touchUpInside)
         scopes.addArrangedSubview(edgeButton)
+        for (title, step) in [("−", -1), ("+", 1)] {
+            let b = pill(title)
+            b.titleLabel?.font = .systemFont(ofSize: 20, weight: .semibold)
+            b.addAction(UIAction { [weak self] _ in
+                UIDevice.current.playInputClick()
+                self?.onAdjust?(step)
+            }, for: .touchUpInside)
+            scopes.addArrangedSubview(b)
+        }
 
         tray.showsHorizontalScrollIndicator = false
         tray.isHidden = true
@@ -87,12 +103,26 @@ final class SelectPanelView: UIView {
         self.clips = clips
         self.canPasteSystem = canPasteSystem
         let text = session.selection.text
-        if session.selection.isSystem {
-            preview.text = "“\(text)” (your selection)"
-        } else if text.isEmpty {
-            preview.text = "Nothing selected: slide right on space to grow it"
+        if text.isEmpty {
+            preview.attributedText = nil
+            preview.text = "Nothing selected here: tap + to take the next word"
         } else {
-            preview.text = "“\(text)”"
+            // The selection in its place in the text, highlighted: iOS gives keyboards no way
+            // to highlight text in the app itself, so this is where it shows
+            let p = session.preview()
+            let muted: [NSAttributedString.Key: Any] = [.foregroundColor: Theme.muted, .font: UIFont.systemFont(ofSize: 15)]
+            let marked: [NSAttributedString.Key: Any] = [
+                .foregroundColor: Theme.text,
+                .font: UIFont.systemFont(ofSize: 15, weight: .semibold),
+                .backgroundColor: UIColor.systemBlue.withAlphaComponent(0.3),
+            ]
+            let s = NSMutableAttributedString(string: p.before, attributes: muted)
+            s.append(NSAttributedString(string: p.selected, attributes: marked))
+            s.append(NSAttributedString(string: p.after, attributes: muted))
+            if session.selection.isSystem {
+                s.append(NSAttributedString(string: "  (your selection)", attributes: muted))
+            }
+            preview.attributedText = s
         }
         for (scope, b) in scopeButtons {
             let on = !session.selection.isSystem && scope == session.scope
@@ -149,6 +179,24 @@ final class SelectPanelView: UIView {
             trayStack.addArrangedSubview(b)
         }
         setNeedsLayout()
+    }
+
+    private var slideOrigin: CGFloat = 0
+
+    @objc private func slide(_ g: UIPanGestureRecognizer) {
+        let x = g.translation(in: self).x
+        switch g.state {
+        case .began:
+            slideOrigin = 0
+        case .changed:
+            let steps = Int((x - slideOrigin) / 22)
+            if steps != 0 {
+                onSlide?(steps)
+                slideOrigin += CGFloat(steps) * 22
+            }
+        default:
+            break
+        }
     }
 
     override func layoutSubviews() {

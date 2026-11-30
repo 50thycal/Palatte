@@ -126,8 +126,8 @@ final class KeyView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        leftCorner.frame = CGRect(x: 10, y: 3, width: 24, height: 16)
-        rightCorner.frame = CGRect(x: bounds.width - 34, y: 3, width: 24, height: 16)
+        leftCorner.frame = CGRect(x: 8, y: 3, width: 34, height: 16)
+        rightCorner.frame = CGRect(x: bounds.width - 42, y: 3, width: 34, height: 16)
         let hot = style == .hot && hasAlt
         label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: hot ? 5 : 0)
         altLabel.frame = CGRect(x: 2, y: 2, width: bounds.width - 6, height: 12)

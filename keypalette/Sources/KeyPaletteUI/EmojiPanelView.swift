@@ -116,11 +116,11 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         return cell
     }
 
-    /// Five rows of emoji in the grid's height, square cells.
+    /// Four rows of emoji in the grid's height, square cells: big enough to hit easily.
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout,
                         sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let side = floor(collectionView.bounds.height / 5)
-        return CGSize(width: max(side, 30), height: max(side, 30))
+        let side = floor(collectionView.bounds.height / 4)
+        return CGSize(width: max(side, 44), height: max(side, 44))
     }
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout,
@@ -183,7 +183,7 @@ private final class EmojiCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         label.textAlignment = .center
-        label.font = .systemFont(ofSize: 30)
+        label.font = .systemFont(ofSize: 38)
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
         contentView.addSubview(label)
