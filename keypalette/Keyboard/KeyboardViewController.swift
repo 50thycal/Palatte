@@ -63,6 +63,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
         kb.keyMorph = store.keyMorph
+        kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         kb.host = self
         kb.onProfileChanged = { [weak self] p in
             self?.store.activeProfileID = p.id

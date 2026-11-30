@@ -30,7 +30,7 @@ public struct Edit: Equatable, Sendable {
 }
 
 public struct Suggestion: Equatable, Sendable {
-    public enum Kind: Sendable { case literal, word, shortcut }
+    public enum Kind: Sendable { case literal, word, shortcut, emoji }
     public var label: String
     public var value: String
     public var kind: Kind
@@ -63,6 +63,8 @@ public final class TypingSession {
     /// off where the text isn't language (URLs, email, numbers) or when the person says so.
     public var learning = true
     public var history: TypingHistory? { engine.history }
+    /// Offer the emoji for the word being typed ("pizza" -> 🍕) in the bar's last slot.
+    public var emoji: EmojiIndex?
 
     private let engine: LanguageEngine
     private let now: () -> Date
@@ -198,6 +200,13 @@ public final class TypingSession {
         revert = nil
         autoSpace = true
         lastKey = "prediction"
+        if s.kind == .emoji {
+            // While typing the word, the emoji takes its place (as the system keyboard does);
+            // after the space, it goes after the word
+            let partial = TextHelpers.trailingWord(before)
+            autoSpace = false
+            return Edit(delete: partial.count, insert: s.value + " ")
+        }
         if s.kind == .shortcut, let token = s.token {
             if s.cursorBack > 0 {
                 autoSpace = false
@@ -252,8 +261,22 @@ public final class TypingSession {
 
     // MARK: Suggestions
 
-    /// Up to three suggestions for the bar: the primary one in the middle.
+    /// Up to three suggestions for the bar: the primary one in the middle, and the emoji
+    /// for the word (if it has one) in the last slot.
     public func suggestions(before: String) -> [Suggestion] {
+        var list = wordSuggestions(before: before)
+        // Not while a shortcut's expansion is on offer
+        guard let emoji, !list.contains(where: { $0.kind == .shortcut }) else { return list }
+        let partial = TextHelpers.trailingWord(before)
+        // The word being typed, or the one just finished
+        let word = partial.isEmpty ? (before.last == " " ? TextHelpers.trailingWord(String(before.dropLast())) : "") : partial
+        guard let e = emoji.emoji(for: word) else { return list }
+        let s = Suggestion(label: e, value: e, kind: .emoji)
+        if list.count >= 3 { list[2] = s } else { list.append(s) }
+        return list
+    }
+
+    private func wordSuggestions(before: String) -> [Suggestion] {
         let partial = TextHelpers.trailingWord(before)
         let head = String(before.dropLast(partial.count))
         let context = TextHelpers.endsSentence(head) ? [] : TextHelpers.contextWords(head)
