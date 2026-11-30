@@ -89,6 +89,60 @@ final class AutocorrectBenchmarkTests: XCTestCase {
         #endif
     }
 
+    /// Touch slips: each letter of a common word tapped with Gaussian finger noise (a fast,
+    /// sloppy typist: σ 0.38 key widths, 0.30 key heights) on the portrait key grid, the
+    /// typed letter being the key under the finger. Corrected with and without the touch
+    /// trace. Seeded, so the numbers are stable.
+    static func touchSlips(engine: LanguageEngine, count: Int = 3000) -> (cases: Int, plain: Score, touch: Score) {
+        let keys = KeyMorphControllerTests.keys
+        var seed: UInt64 = 7
+        func r() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        func g() -> Double { sqrt(-2 * log(max(r(), 1e-12))) * cos(2 * .pi * r()) }
+        var plain = Score(), touch = Score()
+        var cases = 0
+        let words = Fixtures.words.prefix(5000).filter { $0.count >= 4 && $0.allSatisfy { $0.isASCII && $0.isLetter } }
+        for w in words.prefix(count) {
+            var trace = TouchTrace(keys: keys)
+            var typo = ""
+            for ch in w {
+                let k = keys.first { $0.char == ch }!.rect
+                let x = k.midX + g() * 0.38 * k.w, y = k.midY + g() * 0.30 * k.h
+                let hit = KeyTargetModel.geometricKey(x: x, y: y, keys: keys)!.char
+                typo.append(hit)
+                trace.append(TouchTrace.Point(char: hit, x: x, y: y))
+            }
+            if typo == w || engine.isKnown(typo) { continue }
+            cases += 1
+            for (useTrace, i) in [(false, 0), (true, 1)] {
+                let got = engine.correct(typo, touches: useTrace ? trace : nil) ?? typo
+                var s = i == 0 ? plain : touch
+                s.total += 1
+                if got == w { s.right += 1 } else if got == typo { s.leftAlone += 1 } else {
+                    s.wrongFix += 1
+                    if s.fails.count < 20 { s.fails.append("\(typo)→\(got) want \(w)") }
+                }
+                if i == 0 { plain = s } else { touch = s }
+            }
+        }
+        return (cases, plain, touch)
+    }
+
+    func testTouchAwareCorrection() throws {
+        #if DEBUG
+        throw XCTSkip("Release builds only: swift test -c release -Xswiftc -enable-testing --filter AutocorrectBenchmark")
+        #else
+        let r = Self.touchSlips(engine: Fixtures.engine())
+        print("autocorrect touch slips (\(r.cases)): without touches \(r.plain.right) right, \(r.plain.wrongFix) wrong fix; with touches \(r.touch.right) right, \(r.touch.wrongFix) wrong fix")
+        print("  misses with touches: " + r.touch.fails.joined(separator: ", "))
+        XCTAssertGreaterThanOrEqual(Double(r.touch.right) / Double(r.cases), 0.90)
+        XCTAssertLessThanOrEqual(Double(r.touch.wrongFix) / Double(r.cases), 0.08)
+        XCTAssertGreaterThan(r.touch.right, r.plain.right)
+        #endif
+    }
+
     func testRealWordsOutsideTheRankedListAreLeftAlone() {
         // Valid English that isn't in the 30k ranked list: these were "corrected" before the lexicon
         let engine = Fixtures.engine()

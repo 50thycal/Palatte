@@ -40,6 +40,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private let morph: KeyMorphController
     private var letterViews: [Character: KeyView] = [:]
     private var letterOf: [ObjectIdentifier: Character] = [:]
+    /// Where the finger landed on each letter key (from `hitTest`), for touch-aware autocorrect
+    private var touchAt: [ObjectIdentifier: CGPoint] = [:]
 
     /// Learn from typing (the person's setting). Never in URL, email and number fields.
     public var learnsTyping = true {
@@ -155,6 +157,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         rowViews = []
         letterViews = [:]
         letterOf = [:]
+        touchAt = [:]
         morph.lettersLayer = currentLayer == .letters
 
         let accent = Theme.color(hex: activeProfile.colorHex, fallback: .systemBlue)
@@ -489,9 +492,12 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
         // Between two letter keys, the next-letter prior can move the boundary a little
         // (never the middle of a key, never into or out of an action key)
-        if let b = best, letterOf[ObjectIdentifier(b)] != nil,
-           let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] {
-            return v
+        if let b = best, letterOf[ObjectIdentifier(b)] != nil {
+            var chosen = b
+            if let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] { chosen = v }
+            // Where the finger landed, so autocorrect can weigh a slip by its distance
+            touchAt[ObjectIdentifier(chosen)] = point
+            return chosen
         }
         return best ?? super.hitTest(point, with: event)
     }
@@ -502,6 +508,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     /// A letter key: capital only while shift is on (and only on the letters layer).
     private func typeKey(_ ch: String) {
+        if currentLayer == .letters, ch.count == 1, let c = ch.lowercased().first, let v = letterViews[c],
+           let p = touchAt.removeValue(forKey: ObjectIdentifier(v)) {
+            brain.session.noteTouch(x: Double(p.x), y: Double(p.y), keys: morph.keys)
+        }
         let capital = currentLayer == .letters && shift != .off && ch.count == 1
         typeCharacter(capital ? ch.uppercased() : ch)
     }

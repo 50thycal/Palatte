@@ -81,6 +81,10 @@ public final class TypingSession {
     private var lastKey = ""
     private var lastSpaceAt = Date.distantPast
     private var pending: (word: String, corr: String?)?
+    /// Where the finger landed for each letter of the word being typed (the host reports
+    /// taps with `noteTouch`). Used by autocorrect only while it matches the word.
+    public private(set) var touches = TouchTrace()
+    private var pendingTouch: (x: Double, y: Double)?
 
     private static let terminators: Set<Character> = [".", ",", "!", "?", ";", ":"]
     private static let doubleSpaceWindow: TimeInterval = 0.45
@@ -97,6 +101,20 @@ public final class TypingSession {
         autoSpace = false
         lastKey = ""
         pending = nil
+        touches.clear()
+        pendingTouch = nil
+    }
+
+    /// The next character typed came from a tap at (x, y), in the coordinates of `keys`
+    /// (the letter keys' rectangles). Call just before `character(_:before:)`.
+    public func noteTouch(x: Double, y: Double, keys: [KeyTarget]) {
+        pendingTouch = (x, y)
+        if touches.keys != keys { touches.keys = keys }
+    }
+
+    /// The trace for `word`, if it is this word's.
+    private func trace(for word: String) -> TouchTrace? {
+        touches.matches(word) ? touches : nil
     }
 
     /// Text was inserted by something other than a key (a hotkey): forget any
@@ -105,6 +123,7 @@ public final class TypingSession {
         revert = nil
         autoSpace = false
         lastKey = "hotkey"
+        touches.clear()
     }
 
     public func shouldCapitalize(before: String) -> Bool {
@@ -116,10 +135,23 @@ public final class TypingSession {
     /// A character key. Punctuation first fixes or expands the word before it.
     public func character(_ ch: String, before: String) -> Edit {
         revert = nil
+        let touch = pendingTouch
+        pendingTouch = nil
         guard ch.count == 1, let c = ch.first else {
             autoSpace = false
             lastKey = ch
+            touches.clear()
             return Edit(insert: ch)
+        }
+        if (c.isASCII && c.isLetter) || c == "'" || c == "\u{2019}" {
+            // Keep the trace in step with the word (the caret may have moved, or letters
+            // come from elsewhere): letters without a known touch get none
+            let word = TextHelpers.trailingWord(before)
+            if !touches.matches(word) {
+                touches.clear()
+                for w in word { touches.append(TouchTrace.Point(char: w)) }
+            }
+            touches.append(TouchTrace.Point(char: c, x: touch?.x, y: touch?.y))
         }
         if Self.terminators.contains(c) {
             if autoSpace && before.hasSuffix(" ") {
@@ -135,10 +167,12 @@ public final class TypingSession {
             autoSpace = false
             lastKey = ch
             record(edit, before: before)
+            touches.clear()
             return edit
         }
         autoSpace = false
         lastKey = ch
+        if !(c.isASCII && c.isLetter) && c != "'" && c != "\u{2019}" { touches.clear() }
         return Edit(insert: ch)
     }
 
@@ -167,6 +201,7 @@ public final class TypingSession {
         if edit.cursorBack > 0 { edit.cursorBack += 1 }
         if revert != nil { revert?.terminator = " " }
         record(edit, before: before)
+        touches.clear()
         return edit
     }
 
@@ -179,6 +214,7 @@ public final class TypingSession {
         revert = nil
         lastKey = "enter"
         record(edit, before: before)
+        touches.clear()
         return edit
     }
 
@@ -187,8 +223,10 @@ public final class TypingSession {
             // Undo the autocorrection and remember the word
             revert = nil
             autoSpace = false
+            touches.clear()
             return Edit(delete: (r.corrected + r.terminator).count, insert: r.original, learned: r.isShortcut ? nil : r.original)
         }
+        touches.removeLast()
         revert = nil
         autoSpace = false
         lastKey = "backspace"
@@ -198,6 +236,7 @@ public final class TypingSession {
     /// The person tapped a suggestion.
     public func accept(_ s: Suggestion, before: String, after: String = "") -> Edit {
         revert = nil
+        touches.clear()
         autoSpace = true
         lastKey = "prediction"
         if s.kind == .emoji {
@@ -246,7 +285,8 @@ public final class TypingSession {
         let sentenceStart = autoCapitalize && TextHelpers.isSentenceStart(beforeWord)
         let context = TextHelpers.endsSentence(beforeWord) ? [] : TextHelpers.contextWords(beforeWord)
         let corr = pending?.word == word ? pending?.corr
-            : engine.correct(word, sentenceStart: sentenceStart, contextCounts: engine.contextCounts(for: context))
+            : engine.correct(word, sentenceStart: sentenceStart, contextCounts: engine.contextCounts(for: context),
+                             touches: trace(for: word))
         guard let corr, corr != word else { return nil }
         revert = Revert(original: word, corrected: corr, terminator: "", isShortcut: false)
         return Edit(delete: word.count, insert: corr)
@@ -296,7 +336,8 @@ public final class TypingSession {
         if !partial.isEmpty {
             let comps = engine.complete(prefix: partial, context: context, k: 4)
             let counts = engine.contextCounts(for: context)
-            let corr = autocorrect ? engine.correct(partial, sentenceStart: sentenceStart, contextCounts: counts) : nil
+            let corr = autocorrect ? engine.correct(partial, sentenceStart: sentenceStart, contextCounts: counts,
+                                                    touches: trace(for: partial)) : nil
             pending = (partial, corr)
             let capitalised = sentenceStart || (partial.first.map { $0 != Character($0.lowercased()) } ?? false)
             let rest = comps

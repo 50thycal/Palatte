@@ -84,11 +84,16 @@ Speed: about 3 ms per correction in a release build (budget 15 ms).
    slips while changing hundreds of rare real words (aback → back, beset → best,
    bellow → below). Context shares are now smoothed (two unseen sightings), so thin
    evidence counts for less everywhere.
-2. **Touch-aware correction (key morph phase 4).** Keep the raw touch points of the
-   current word. Score candidates with the touch likelihood (the same Gaussian model as
-   key morph) instead of fixed "neighbour = 0.55" costs. "ths" where the "s" touch was
-   on the s/a border becomes "this". This is what Gboard does, and it is the biggest
-   remaining win for a fast typist.
+2. **Touch-aware correction (built, key morph phase 4).** The keyboard records where the finger landed for each letter of the word being typed
+   (`TouchTrace`, filled from `KeyboardView.hitTest`). A substitution then costs what the
+   touch says: half the difference in squared Gaussian distance (σ as key morph) from the
+   other key's centre and the typed key's, × 0.2, clamped to 0.1–1, in place of the fixed
+   "neighbour = 0.55". A tap dead centre on "s" makes "e" expensive; a tap on their border
+   makes it cheap. Insertions and deletions keep their costs; with no trace nothing changes.
+   Measured on 1,656 simulated touch slips (common words, each letter tapped with σ 0.38 ×
+   0.30 key noise, seeded): **1,398 → 1,537 fixed (84% → 93%), wrong fixes 235 → 111
+   (−53%)**. The scale 0.2 was tuned on this set (the Bayesian 1/3 gave 1,496 and 142).
+   The misspelling sets have no touches and are unchanged.
 3. **(Built: Text Replacements in PR #23, contact names in PR #25.) The system's supplementary lexicon:** `requestSupplementaryLexicon` gives a
    keyboard the person's **contact names** and their **iOS Text Replacements**. Names
    then aren't corrected, and shortcuts they already set up in Settings work in Key
