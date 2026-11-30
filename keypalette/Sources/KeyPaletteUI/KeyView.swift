@@ -30,6 +30,12 @@ final class KeyView: UIView {
 
     private let label = UILabel()
     private let altLabel = UILabel()
+    /// Small hints in the top corners of the space bar: the comma and the period gestures
+    private let leftCorner = UILabel()
+    private let rightCorner = UILabel()
+    /// The thumb that follows the finger while dragging the cursor along the space bar
+    private var slider: UIView?
+    private var sliderRestoreText: String?
     private var style: Style = .letter
     private var accent: UIColor = .systemBlue
     private var mode: Mode = .tap
@@ -73,6 +79,13 @@ final class KeyView: UIView {
         label.minimumScaleFactor = 0.5
         altLabel.textAlignment = .right
         altLabel.font = .systemFont(ofSize: 10)
+        for l in [leftCorner, rightCorner] {
+            l.font = .systemFont(ofSize: 14, weight: .bold)
+            l.isHidden = true
+            addSubview(l)
+        }
+        leftCorner.textAlignment = .left
+        rightCorner.textAlignment = .right
         addSubview(label)
         addSubview(altLabel)
         isAccessibilityElement = true
@@ -96,8 +109,19 @@ final class KeyView: UIView {
         setNeedsLayout()
     }
 
+    /// Small hint characters in the top corners (space bar: "," left, "." right).
+    func setCorners(left: String?, right: String?) {
+        leftCorner.text = left
+        rightCorner.text = right
+        leftCorner.isHidden = left == nil
+        rightCorner.isHidden = right == nil
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        leftCorner.frame = CGRect(x: 10, y: 3, width: 24, height: 16)
+        rightCorner.frame = CGRect(x: bounds.width - 34, y: 3, width: 24, height: 16)
         let hot = style == .hot && hasAlt
         label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: hot ? 5 : 0)
         altLabel.frame = CGRect(x: 2, y: 2, width: bounds.width - 6, height: 12)
@@ -110,6 +134,8 @@ final class KeyView: UIView {
             backgroundColor = pressed ? Theme.keyDown : Theme.key
             label.textColor = Theme.text
             altLabel.textColor = Theme.muted
+            leftCorner.textColor = Theme.muted
+            rightCorner.textColor = Theme.muted
         case .action, .plain:
             backgroundColor = pressed ? Theme.key : Theme.keyAction
             label.textColor = Theme.text
@@ -168,8 +194,10 @@ final class KeyView: UIView {
                 mode = .trackpad
                 holdTimer?.invalidate()
                 lastX = p.x
+                showSlider(at: p.x)
             }
             if mode == .trackpad {
+                moveSlider(to: p.x)
                 let steps = Int((p.x - lastX) / Self.trackpadStep)
                 if steps != 0 {
                     onTrackpad?(steps)
@@ -260,6 +288,53 @@ final class KeyView: UIView {
         mode = .tap
         hideBubble()
         hideStrip()
+        hideSlider()
+    }
+
+    // MARK: Cursor slider
+
+    /// Dragging along the space bar moves the cursor: a thumb follows the finger and the
+    /// label turns into arrows, so it is clear the key is a slider now.
+    private func showSlider(at x: CGFloat) {
+        guard slider == nil else { return }
+        let w: CGFloat = 56
+        let v = UIView(frame: CGRect(x: 0, y: 4, width: w, height: max(bounds.height - 8, 10)))
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = accent.withAlphaComponent(0.5)
+        v.layer.cornerRadius = 6
+        v.center.x = min(max(x, w / 2 + 2), bounds.width - w / 2 - 2)
+        insertSubview(v, belowSubview: label)
+        slider = v
+        sliderRestoreText = label.text
+        label.text = "\u{25C0}\u{FE0E}    \u{25B6}\u{FE0E}"
+        v.alpha = 0
+        v.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        UIView.animate(withDuration: 0.14, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction]) {
+            v.alpha = 1
+            v.transform = .identity
+        }
+    }
+
+    private func moveSlider(to x: CGFloat) {
+        guard let v = slider else { return }
+        let half = v.bounds.width / 2
+        let target = min(max(x, half + 2), bounds.width - half - 2)
+        UIView.animate(withDuration: 0.06, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]) {
+            v.center.x = target
+        }
+    }
+
+    private func hideSlider() {
+        guard let v = slider else { return }
+        slider = nil
+        if let t = sliderRestoreText { label.text = t }
+        sliderRestoreText = nil
+        UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction]) {
+            v.center.x = self.bounds.midX
+            v.alpha = 0
+        } completion: { _ in v.removeFromSuperview() }
     }
 
     // MARK: Key preview
