@@ -7,6 +7,8 @@ public enum KeyAction: String, Codable, Sendable {
 
 public enum LayerName: String, Codable, Sendable {
     case letters, numbers, symbols
+    /// The number pad, for number, decimal and phone fields.
+    case pad
 }
 
 /// One key on the typing layers. A character key may carry a swipe-up alternate.
@@ -50,8 +52,44 @@ public enum Layouts {
         ]
     }
 
+    /// The rows for a layer in a kind of field: web address and email fields get their own
+    /// bottom row on the letters layer, and number fields get the pad.
+    public static func rows(_ layer: LayerName, field: FieldTraits.Kind) -> [[KeyDef]] {
+        if layer == .pad { return pad(field) }
+        var r = rows(layer)
+        guard layer == .letters else { return r }
+        let layerKey = r[3][0]
+        switch field {
+        case .url:
+            // No space in a web address: "." "/" and ".com" instead (swipe up for .org, :)
+            r[3] = [layerKey, KeyDef(char: ".", alt: ":"), KeyDef(char: "/", alt: "-"),
+                    KeyDef(char: ".com", alt: ".org", width: 2.6), KeyDef(action: .enter, width: 2)]
+        case .email:
+            r[3] = [layerKey, KeyDef(action: .space, width: 3.4), KeyDef(char: "@", alt: "_", width: 1.2),
+                    KeyDef(char: ".", alt: "-"), KeyDef(action: .enter, width: 2)]
+        default:
+            break
+        }
+        return r
+    }
+
+    /// The number pad: 1-9, then 0 with a decimal point, phone symbols or nothing.
+    public static func pad(_ field: FieldTraits.Kind) -> [[KeyDef]] {
+        let digits = ["123", "456", "789"].map { $0.map { KeyDef.key($0) } }
+        var last: [KeyDef]
+        switch field {
+        case .decimal: last = [KeyDef(char: "."), KeyDef(char: "0")]
+        case .phone: last = [KeyDef(char: "+", alt: "*"), KeyDef(char: "0", alt: "#")]
+        default: last = [KeyDef(char: "0", width: 2)]
+        }
+        last.append(KeyDef(action: .backspace))
+        return digits + [last]
+    }
+
     public static func rows(_ layer: LayerName) -> [[KeyDef]] {
         switch layer {
+        case .pad:
+            return pad(.number)
         case .letters:
             return [
                 letterRow("qwertyuiop", "1234567890"),

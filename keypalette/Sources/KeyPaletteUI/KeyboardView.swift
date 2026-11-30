@@ -22,6 +22,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private enum Shift { case off, once, lock }
 
     private var currentLayer: LayerName = .letters
+    /// The field being typed into (from the host): layout, return label, autocorrect.
+    private var field = FieldTraits()
     private var shift: Shift = .off
     private var lastShiftTap = Date.distantPast
 
@@ -140,10 +142,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             }
         }
 
-        var defs = Layouts.rows(currentLayer)
+        var defs = Layouts.rows(currentLayer, field: field.kind)
         if host?.showsGlobeKey ?? true {
             // iOS asks every keyboard to offer a way to switch to the next one
-            defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: 1)
+            defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1)
         }
         rowDefs = defs
         for row in defs {
@@ -180,7 +182,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.onTap = { [weak self] in self?.space() }
                 k.onTrackpad = { [weak self] steps in self?.host?.moveCursor(by: steps) }
             case .enter:
-                k.configure(text: "return", style: .action, fontSize: 16)
+                // The field's own label ("send", "search", "go"), in the accent colour
+                // when it isn't plain "return", as the system keyboard does
+                k.configure(text: field.returnLabel, style: field.returnProminent ? .hot : .action,
+                            accent: .systemBlue, fontSize: 16)
                 k.onTap = { [weak self] in self?.returnKey() }
             case .layer:
                 k.configure(text: def.label ?? "", style: .action, fontSize: 16)
@@ -197,14 +202,16 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             }
         } else if let ch = def.char {
             let letters = currentLayer == .letters
-            let shown = letters && shift != .off ? ch.uppercased() : ch
-            k.configure(text: shown, alt: letters ? def.alt : nil, style: .letter)
+            let shown = letters && shift != .off && ch.count == 1 ? ch.uppercased() : ch
+            // Digits on the pad are big; a word key (".com") is smaller
+            let size: CGFloat = currentLayer == .pad ? 26 : (ch.count > 1 ? 17 : 22)
+            k.configure(text: shown, alt: letters || currentLayer == .pad ? def.alt : nil, style: .letter, fontSize: size)
             // Decide the case at the moment of the tap, not when the keys were drawn:
             // the keys are only redrawn when shift changes, so a captured capital would
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
-            if let alt = def.alt, letters { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
-            if letters, ch.first?.isLetter == true {
+            if let alt = def.alt, letters || currentLayer == .pad { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
+            if letters, ch.count == 1, ch.first?.isLetter == true {
                 // Swipe down types the opposite case of a tap: a capital, or a lowercase
                 // letter while shift is on. Read when the swipe happens, like the taps.
                 k.downProvider = { [weak self] in
@@ -337,7 +344,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     /// A letter key: capital only while shift is on (and only on the letters layer).
     private func typeKey(_ ch: String) {
-        let capital = currentLayer == .letters && shift != .off
+        let capital = currentLayer == .letters && shift != .off && ch.count == 1
         typeCharacter(capital ? ch.uppercased() : ch)
     }
 
@@ -455,6 +462,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     /// The text field changed under us (a selection moved, another app typed): re-read it.
     public func refresh() {
+        let f = host?.fieldTraits ?? FieldTraits()
+        if f != field { applyField(f) }
         updateAutoShift()
         refreshSuggestions()
         morph.textIsLanguage = host?.textIsLanguage ?? true
@@ -462,12 +471,24 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         updateLearning()
     }
 
+    /// A new kind of field: its layout (letters, numbers first, or the pad), its return
+    /// key label, and autocorrect and capitals only where the text is ordinary language.
+    private func applyField(_ f: FieldTraits) {
+        field = f
+        brain.session.autocorrect = f.autocorrect
+        brain.session.autoCapitalize = f.autocapitalize
+        currentLayer = f.usesPad ? .pad : (f.startsOnNumbers ? .numbers : .letters)
+        if shift != .lock { shift = .off }
+        rebuild()
+    }
+
     private func updateLearning() {
         brain.session.learning = learnsTyping && (host?.textIsLanguage ?? true)
     }
 
     private func refreshSuggestions() {
-        suggestions = brain.session.suggestions(before: before)
+        // Word suggestions only where the text is language: not in web addresses, email or numbers
+        suggestions = field.isLanguage ? brain.session.suggestions(before: before) : []
         for (i, b) in suggestionButtons.enumerated() {
             if i < suggestions.count {
                 let s = suggestions[i]
