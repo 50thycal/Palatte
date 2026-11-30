@@ -77,6 +77,10 @@ public final class TypingSession {
     }
 
     private var revert: Revert?
+    /// The autocorrection (or shortcut) a backspace would undo right now, if any.
+    public var lastCorrection: (original: String, corrected: String)? {
+        revert.map { ($0.original, $0.corrected) }
+    }
     private var autoSpace = false
     private var lastKey = ""
     private var lastSpaceAt = Date.distantPast

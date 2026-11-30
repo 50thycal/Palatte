@@ -46,6 +46,15 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private var letterOf: [ObjectIdentifier: Character] = [:]
     /// Where the finger landed on each letter key (from `hitTest`), for touch-aware autocorrect
     private var touchAt: [ObjectIdentifier: CGPoint] = [:]
+    /// The key geometrically under the finger and its frame, for the typing log.
+    private var hitUnder: [ObjectIdentifier: (char: Character, frame: CGRect)] = [:]
+
+    /// The opt-in typing log (`TypingLog`): every keystroke, where it landed, and what
+    /// autocorrect did. Nil when off. Only recorded in language fields (never web addresses,
+    /// email or numbers; iOS never shows a custom keyboard in a password field).
+    public var typingLog: TypingLog?
+    /// Called after each logged keystroke, so the host can save now and then.
+    public var onTypingLogged: (() -> Void)?
 
     /// Learn from typing (the person's setting). Never in URL, email and number fields.
     public var learnsTyping = true {
@@ -177,6 +186,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         letterViews = [:]
         letterOf = [:]
         touchAt = [:]
+        hitUnder = [:]
         morph.lettersLayer = currentLayer == .letters
 
         let accent = Theme.color(hex: activeProfile.colorHex, fallback: .systemBlue)
@@ -512,6 +522,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         host.perform(Edit(insert: e))
         brain.session.noteExternalInsert()
         emojiRecents.use(e)
+        log(KeystrokeEvent(kind: .emoji, typed: e))
         if let d = try? JSONEncoder().encode(emojiRecents) { UserDefaults.standard.set(d, forKey: "emojiRecents") }
         afterEdit()
     }
@@ -546,6 +557,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             if let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] { chosen = v }
             // Where the finger landed, so autocorrect can weigh a slip by its distance
             touchAt[ObjectIdentifier(chosen)] = point
+            if let c = letterOf[ObjectIdentifier(b)] { hitUnder[ObjectIdentifier(chosen)] = (c, b.frame) }
             return chosen
         }
         return best ?? super.hitTest(point, with: event)
@@ -557,17 +569,45 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     /// A letter key: capital only while shift is on (and only on the letters layer).
     private func typeKey(_ ch: String) {
-        if currentLayer == .letters, ch.count == 1, let c = ch.lowercased().first, let v = letterViews[c],
-           let p = touchAt.removeValue(forKey: ObjectIdentifier(v)) {
-            brain.session.noteTouch(x: Double(p.x), y: Double(p.y), keys: morph.keys)
+        let isLetter = ch.count == 1 && ch.first!.isLetter
+        var event = KeystrokeEvent(kind: isLetter ? .letter : .punctuation, typed: isLetter ? ch.lowercased() : ch,
+                                   landscape: bounds.width > bounds.height * 2.2)
+        if currentLayer == .letters, ch.count == 1, let c = ch.lowercased().first, let v = letterViews[c] {
+            let id = ObjectIdentifier(v)
+            if let p = touchAt.removeValue(forKey: id) {
+                brain.session.noteTouch(x: Double(p.x), y: Double(p.y), keys: morph.keys)
+                let under = hitUnder.removeValue(forKey: id) ?? (c, v.frame)
+                let f = under.frame
+                event.key = String(under.char)
+                event.dx = round3(Double((p.x - f.midX) / max(f.width, 1)))
+                event.dy = round3(Double((p.y - f.midY) / max(f.height, 1)))
+                event.keyW = round3(Double(f.width))
+                event.keyH = round3(Double(f.height))
+            }
         }
         let capital = currentLayer == .letters && shift != .off && ch.count == 1
-        typeCharacter(capital ? ch.uppercased() : ch)
+        typeCharacter(capital ? ch.uppercased() : ch, event: event)
     }
 
-    private func typeCharacter(_ ch: String) {
+    private func round3(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+
+    /// Record a keystroke (when the log is on and the field is language), and the
+    /// autocorrection it set off, if any.
+    private func log(_ event: KeystrokeEvent, correctionBefore: (original: String, corrected: String)? = nil) {
+        guard let typingLog, field.isLanguage else { return }
+        typingLog.record(event)
+        if let c = brain.session.lastCorrection, correctionBefore.map({ $0 != c }) ?? true, event.kind != .backspace {
+            typingLog.record(KeystrokeEvent(kind: .autocorrect, from: c.original, to: c.corrected))
+        }
+        onTypingLogged?()
+    }
+
+    private func typeCharacter(_ ch: String, event: KeystrokeEvent? = nil) {
         guard let host else { return }
+        let had = brain.session.lastCorrection
         host.perform(brain.session.character(ch, before: host.contextBefore))
+        log(event ?? KeystrokeEvent(kind: ch.count == 1 && ch.first!.isLetter ? .letter : .punctuation, typed: ch),
+            correctionBefore: had)
         if shift == .once {
             shift = .off
             // the keys show capitals while shift is on: show lowercase again
@@ -579,7 +619,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private func space() {
         guard let host else { return }
         if selectSession != nil { closeSelect(); return }
+        let had = brain.session.lastCorrection
         host.perform(brain.session.space(before: host.contextBefore))
+        log(KeystrokeEvent(kind: .space), correctionBefore: had)
         if currentLayer != .letters {
             currentLayer = .letters
             rebuild()
@@ -589,7 +631,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private func returnKey() {
         guard let host else { return }
+        let had = brain.session.lastCorrection
         host.perform(brain.session.returnKey(before: host.contextBefore))
+        log(KeystrokeEvent(kind: .returnKey), correctionBefore: had)
         afterEdit()
     }
 
@@ -607,9 +651,15 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private func backspace() {
         guard let host else { return }
         if deleteSelection() { return }
+        let had = brain.session.lastCorrection
         let edit = brain.session.backspace(before: host.contextBefore)
         host.perform(edit)
         if let w = edit.learned { host.didLearn(w) }
+        if let had, edit.insert == had.original, edit.delete > 1 {
+            log(KeystrokeEvent(kind: .undoAutocorrect, from: had.original, to: had.corrected))
+        } else {
+            log(KeystrokeEvent(kind: .backspace))
+        }
         afterEdit(.backspace)
     }
 
@@ -621,6 +671,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         guard n > 0 else { return }
         host.perform(Edit(delete: n))
         brain.session.noteExternalInsert()
+        log(KeystrokeEvent(kind: .wordDelete))
         afterEdit(.backspace)
     }
 
@@ -742,8 +793,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         guard let host, sender.tag < suggestions.count else { return }
         UIDevice.current.playInputClick()
         let s = suggestions[sender.tag]
+        let word = TextHelpers.trailingToken(host.contextBefore)
         let edit = brain.session.accept(s, before: host.contextBefore, after: host.contextAfter)
         host.perform(edit)
+        log(KeystrokeEvent(kind: s.kind == .emoji ? .emoji : .suggestion, typed: s.value, from: word.isEmpty ? nil : word),
+            correctionBefore: brain.session.lastCorrection)
         if let w = edit.learned { host.didLearn(w) }
         afterEdit()
     }
