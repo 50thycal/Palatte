@@ -43,9 +43,9 @@ public enum Layouts {
     private static func bottomRow(layerKey: KeyDef) -> [KeyDef] {
         [
             layerKey,
-            KeyDef(char: ",", alt: "!"),
-            KeyDef(action: .space, width: 4.6),
-            KeyDef(char: ".", alt: "?"),
+            // The comma and period are gestures on the space bar (swipe up, then left or
+            // right), so the space bar takes their room
+            KeyDef(action: .space, width: 6.6),
             KeyDef(action: .enter, width: 2),
         ]
     }
