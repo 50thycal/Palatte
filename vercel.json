@@ -1,12 +1,26 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false,
+      "claude/build-palate-app-jAX5x": true
+    }
+  },
   "crons": [
-    { "path": "/api/backup", "schedule": "17 9 * * *" }
+    {
+      "path": "/api/backup",
+      "schedule": "17 9 * * *"
+    }
   ],
   "headers": [
     {
       "source": "/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }
