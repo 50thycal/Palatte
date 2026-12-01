@@ -37,6 +37,11 @@ struct PlaygroundTextView: UIViewRepresentable {
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: model.store.activeProfileID)
         kb.onProfileChanged = { [model] p in model.store.activeProfileID = p.id }
         kb.keyMorph = model.keyMorph
+        kb.onFeedback = { [model] note in
+            let ok = model.feedbackStore.add(note)
+            DispatchQueue.main.async { model.refreshFeedback() }
+            return ok
+        }
         // The typing log records here too (the app can always write it, Full Access or not)
         if model.store.typingLogIsOn() {
             let store = model.typingLogStore

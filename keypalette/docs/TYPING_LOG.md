@@ -32,7 +32,7 @@ removes it.
 
 | Field | Meaning |
 |---|---|
-| `kind` | letter, space, backspace, wordDelete, punctuation, returnKey, suggestion, emoji, autocorrect, undoAutocorrect |
+| `kind` | letter, space, backspace, wordDelete, punctuation, returnKey, suggestion, emoji, autocorrect, undoAutocorrect, feedback (a feedback note was saved here; `typed` is the note) |
 | `t`, `dt` | Seconds since the log started, and since the event before (`dt` is missing after the keyboard reopens) |
 | `typed` | What the keystroke typed (the letter, the suggestion, the emoji) |
 | `key` | The key geometrically under the finger. When it differs from `typed`, adaptive keys moved the tap |
@@ -54,3 +54,25 @@ At most 100,000 events are kept (the oldest go first).
 The app shows a summary: keystrokes, speed within words, backspaces per letter,
 autocorrections and how many were undone, taps adaptive keys moved, and the keys hit
 furthest off-centre.
+
+## Feedback notes
+
+The speech-bubble button in the bar (beside select) opens a note over the suggestion
+bar. The keys then type into the note, not the app; autocorrect still helps, and
+nothing is learned from it. **Save** (or return) stores it; ✕ cancels.
+
+Each note (`Feedback.swift`, `feedback.json` in the App Group, format
+`keypalette-feedback`) keeps what was happening when the button was tapped:
+
+- `text`: the note.
+- `before` / `after`: up to 120 characters before the caret and 60 after.
+- `field`, `profile`, `appVersion`.
+- `recent`: the last 40 keystrokes, in the same format as the typing log, with `t` in
+  seconds *before* the note. They are held in memory only and saved only with a note,
+  so this works with the typing log off.
+- `logTime`: the note's place in the typing log (seconds since its start), if it was on.
+  The log also gets a `feedback` event there.
+
+The app lists the notes under Setup › Feedback notes, with **Export notes** and
+**Delete all notes**. Saving from other apps needs Allow Full Access; the Try it tab
+always saves.

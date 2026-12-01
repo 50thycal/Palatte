@@ -19,6 +19,8 @@ struct SetupView: View {
     @State private var showForget = false
     @State private var showDeleteLog = false
     @State private var exportURL: URL?
+    @State private var feedbackURL: URL?
+    @State private var showDeleteFeedback = false
 
     var body: some View {
         NavigationStack {
@@ -47,6 +49,7 @@ struct SetupView: View {
                             Text("It happens the next time the keyboard opens. Your profiles and their words are kept.")
                         }
                 }
+                feedbackSection
                 typingLogSection
                 Section("Good to know") {
                     Text("Key Palette works fully without “Allow Full Access”. Turning it on only lets select mode (the ⌶ button above the keys) copy to and paste from the iPhone clipboard; otherwise copies go to Key Palette's own clip tray. Either way, nothing you type leaves your phone.")
@@ -57,7 +60,37 @@ struct SetupView: View {
             .navigationTitle("Key Palette")
             .onAppear {
                 model.refreshTypingLog()
+                model.refreshFeedback()
                 exportURL = model.typingLogExport()
+                feedbackURL = model.feedbackExport()
+            }
+        }
+    }
+
+    /// Notes written with the keyboard's feedback button, newest first.
+    private var feedbackSection: some View {
+        Section(header: Text("Feedback notes"), footer: Text("Tap the speech-bubble button above the keys to write a note about anything that should change. Each note keeps the last keystrokes before it and the text around the cursor, so the exact moment can be found. Saving from other apps needs Allow Full Access.")) {
+            if model.feedbackNotes.isEmpty {
+                Text("No notes yet").foregroundStyle(.secondary)
+            } else {
+                ForEach(model.feedbackNotes.reversed()) { note in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(note.text)
+                        Text(note.date.formatted(date: .abbreviated, time: .shortened)
+                             + (note.before.map { $0.isEmpty ? "" : " · …" + String($0.suffix(30)) } ?? ""))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                if let feedbackURL {
+                    ShareLink("Export notes", item: feedbackURL)
+                }
+                Button("Delete all notes", role: .destructive) { showDeleteFeedback = true }
+                    .confirmationDialog("Delete all feedback notes?", isPresented: $showDeleteFeedback, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            model.deleteFeedback()
+                            feedbackURL = nil
+                        }
+                    }
             }
         }
     }
