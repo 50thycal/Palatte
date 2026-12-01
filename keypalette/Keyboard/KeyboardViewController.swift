@@ -10,6 +10,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     private let store = ProfileStore.shared()
     /// What this person types, learned on the phone, in the keyboard's own container
     private let historyStore = TypingHistoryStore.local()
+    /// The opt-in typing log, in the App Group so the app can show and export it
+    private let logStore = TypingLogStore.shared()
 
     // MARK: KeyboardHost
 
@@ -99,6 +101,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         // The settings may have changed in the app since the keyboard last showed
         keyboard?.keyMorph = store.keyMorph
         keyboard?.learnsTyping = store.learnTyping
+        updateTypingLog()
         if let h = keyboard?.brain.engine.history, let resetAt = store.typingHistoryResetAt, resetAt > h.data.created {
             h.reset()
             historyStore.delete()
@@ -122,6 +125,32 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         saveHistory()
+        saveTypingLog()
+    }
+
+    /// Start or stop the typing log to match the app's setting (it stops by itself after
+    /// 7 days). A log deleted in the app starts again empty.
+    private func updateTypingLog() {
+        guard let keyboard else { return }
+        guard store.typingLogIsOn() else {
+            if keyboard.typingLog != nil { saveTypingLog() }
+            keyboard.typingLog = nil
+            return
+        }
+        if keyboard.typingLog == nil || !FileManager.default.fileExists(atPath: logStore.url.path) {
+            keyboard.typingLog = logStore.load()
+        }
+        keyboard.onTypingLogged = { [weak self] in
+            if let log = self?.keyboard?.typingLog, log.unsaved >= 100 { self?.saveTypingLog() }
+        }
+    }
+
+    private func saveTypingLog() {
+        guard let log = keyboard?.typingLog, log.unsaved > 0 else { return }
+        let json = log.json()
+        log.markSaved()
+        let store = logStore
+        DispatchQueue.global(qos: .utility).async { store.save(json) }
     }
 
     /// Snapshot on the main thread, write in the background.

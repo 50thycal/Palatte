@@ -37,6 +37,16 @@ struct PlaygroundTextView: UIViewRepresentable {
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: model.store.activeProfileID)
         kb.onProfileChanged = { [model] p in model.store.activeProfileID = p.id }
         kb.keyMorph = model.keyMorph
+        // The typing log records here too (the app can always write it, Full Access or not)
+        if model.store.typingLogIsOn() {
+            let store = model.typingLogStore
+            let log = store.load()
+            kb.typingLog = log
+            kb.onTypingLogged = {
+                if log.unsaved >= 50 { store.save(log.json()); log.markSaved() }
+            }
+            context.coordinator.saveLog = { if log.unsaved > 0 { store.save(log.json()); log.markSaved() } }
+        }
         kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         context.coordinator.textView = tv
         kb.host = context.coordinator
@@ -54,10 +64,15 @@ struct PlaygroundTextView: UIViewRepresentable {
         context.coordinator.keyboard?.keyMorph = model.keyMorph
     }
 
+    static func dismantleUIView(_ tv: UITextView, coordinator: Host) {
+        coordinator.saveLog?()
+    }
+
     /// Lets the keyboard edit a UITextView the way it edits a text field through the proxy.
     final class Host: NSObject, KeyboardHost, UITextViewDelegate {
         weak var textView: UITextView?
         weak var keyboard: KeyboardView?
+        var saveLog: (() -> Void)?
 
         var showsGlobeKey: Bool { false }
         var hasSelection: Bool { (textView?.selectedRange.length ?? 0) > 0 }

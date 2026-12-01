@@ -17,6 +17,8 @@ struct RootView: View {
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @State private var showForget = false
+    @State private var showDeleteLog = false
+    @State private var exportURL: URL?
 
     var body: some View {
         NavigationStack {
@@ -45,6 +47,7 @@ struct SetupView: View {
                             Text("It happens the next time the keyboard opens. Your profiles and their words are kept.")
                         }
                 }
+                typingLogSection
                 Section("Good to know") {
                     Text("Key Palette works fully without “Allow Full Access”. Turning it on only lets select mode (the ⌶ button above the keys) copy to and paste from the iPhone clipboard; otherwise copies go to Key Palette's own clip tray. Either way, nothing you type leaves your phone.")
                     Text("It doesn't appear in password fields: iOS always uses its own keyboard there.")
@@ -52,7 +55,53 @@ struct SetupView: View {
                 }
             }
             .navigationTitle("Key Palette")
+            .onAppear {
+                model.refreshTypingLog()
+                exportURL = model.typingLogExport()
+            }
         }
+    }
+
+    /// Opt-in: record every keystroke for a week, see what it says, export it.
+    private var typingLogSection: some View {
+        Section(header: Text("Typing log"), footer: Text("Records each key you tap: which key was under your finger, where on it you landed, the time between keys, and what autocorrect and adaptive keys did, so the keyboard can be tuned to your typing. It includes the letters you type, so it's off by default, stops by itself after 7 days, and is never recorded in web address, email or number fields (and iOS never uses Key Palette for passwords). It stays on this phone unless you export it. In other apps the keyboard can save it only with Allow Full Access on; in Try it, it always records.")) {
+            Toggle("Record my typing for 7 days", isOn: Binding(get: { model.typingLogOn }, set: { model.typingLogOn = $0 }))
+            if model.typingLogOn, let until = model.typingLogUntil {
+                Text("Recording until \(until.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(.secondary)
+            }
+            if model.typingLogCount > 0 {
+                let s = model.typingLogSummary
+                LabeledContent("Keystrokes", value: "\(model.typingLogCount)")
+                if let wpm = s.wordsPerMinute { LabeledContent("Speed within words", value: "\(Int(wpm.rounded())) wpm") }
+                LabeledContent("Backspaces per letter", value: String(format: "%.0f%%", s.backspaceRate * 100))
+                LabeledContent("Autocorrections (undone)", value: "\(s.autocorrections) (\(s.autocorrectionsUndone))")
+                LabeledContent("Taps adaptive keys moved", value: "\(s.morphed)")
+                let off = s.furthestOffCentre()
+                if !off.isEmpty {
+                    LabeledContent("Hit furthest off-centre", value: off.map { k in
+                        "\(k.key.uppercased()) \(Self.direction(k.dx, k.dy))"
+                    }.joined(separator: ", "))
+                }
+                if let exportURL {
+                    ShareLink("Export log", item: exportURL)
+                }
+                Button("Delete log", role: .destructive) { showDeleteLog = true }
+                    .confirmationDialog("Delete the typing log?", isPresented: $showDeleteLog, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            model.deleteTypingLog()
+                            exportURL = nil
+                        }
+                    }
+            }
+        }
+    }
+
+    /// "→ ↓" for a key hit right of and below centre (offsets in key widths/heights).
+    private static func direction(_ dx: Double, _ dy: Double) -> String {
+        var s = ""
+        if abs(dx) >= 0.08 { s += dx > 0 ? "→" : "←" }
+        if abs(dy) >= 0.08 { s += dy > 0 ? "↓" : "↑" }
+        return s.isEmpty ? "·" : s
     }
 
     private func step(_ n: Int, _ text: String) -> some View {

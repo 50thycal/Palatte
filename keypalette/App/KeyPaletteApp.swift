@@ -24,6 +24,13 @@ final class AppModel: ObservableObject {
     @Published var learnTyping = true {
         didSet { store.learnTyping = learnTyping }
     }
+    /// The opt-in typing log: on until this date (nil: off)
+    @Published var typingLogUntil: Date?
+    /// What the log holds so far (refreshed when the Setup screen shows)
+    @Published var typingLogSummary = TypingLogSummary()
+    @Published var typingLogCount = 0
+    let typingLogStore = TypingLogStore.shared()
+
     let words: [String]
     let lexicon = Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
     /// The language engine, for building profiles from text (loaded when first needed)
@@ -47,6 +54,37 @@ final class AppModel: ObservableObject {
         keyMorph = store.keyMorph
         learnTyping = store.learnTyping
         reload()
+        refreshTypingLog()
+    }
+
+    var typingLogOn: Bool {
+        get { (typingLogUntil ?? .distantPast) > Date() }
+        set {
+            typingLogUntil = newValue ? Date().addingTimeInterval(7 * 86_400) : nil
+            store.typingLogUntil = typingLogUntil
+        }
+    }
+
+    func refreshTypingLog() {
+        typingLogUntil = store.typingLogUntil
+        let log = typingLogStore.load()
+        typingLogCount = log.count
+        typingLogSummary = log.summary()
+    }
+
+    func deleteTypingLog() {
+        typingLogStore.delete()
+        refreshTypingLog()
+    }
+
+    /// A copy of the log to share, named with today's date.
+    func typingLogExport() -> URL? {
+        let log = typingLogStore.load()
+        guard log.count > 0 else { return nil }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("keypalette-typing-log-\(f.string(from: Date())).json")
+        return (try? log.json().write(to: url, options: .atomic)) != nil ? url : nil
     }
 
     func reload() {

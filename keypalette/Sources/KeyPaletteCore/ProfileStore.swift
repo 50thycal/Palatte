@@ -16,6 +16,7 @@ public final class ProfileStore {
     private static let keyMorphKey = "keyMorph"
     private static let learnTypingKey = "learnTyping"
     private static let historyResetKey = "typingHistoryResetAt"
+    private static let typingLogKey = "typingLogUntil"
     private static let maxLearned = 500
 
     public init(directory: URL, defaults: UserDefaults = .standard) {
@@ -109,6 +110,16 @@ public final class ProfileStore {
 
     public func requestTypingHistoryReset(at date: Date = Date()) {
         defaults.set(date, forKey: Self.historyResetKey)
+    }
+
+    /// The typing log records until this time (nil: off). Turning it on sets it 7 days ahead.
+    public var typingLogUntil: Date? {
+        get { defaults.object(forKey: Self.typingLogKey) as? Date }
+        set { defaults.set(newValue, forKey: Self.typingLogKey) }
+    }
+
+    public func typingLogIsOn(now: Date = Date()) -> Bool {
+        (typingLogUntil ?? .distantPast) > now
     }
 
     // MARK: Learned words
