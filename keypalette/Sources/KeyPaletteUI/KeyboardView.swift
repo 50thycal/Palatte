@@ -29,6 +29,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private let bar = UIView()
     private let chip = UIButton(type: .system)
+    /// Opens select mode (in the bar, beside the profile chip)
+    private let selectButton = UIButton(type: .system)
+    /// A short confirmation over the bar ("Copied", "Deleted")
+    private let toast = UILabel()
     private var suggestionButtons: [UIButton] = []
     private var suggestions: [Suggestion] = []
     private var hotkeyViews: [KeyView] = []
@@ -58,7 +62,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
     }
     private var emojiPanel: EmojiPanelView?
-    /// Select mode (hold space): the session and its panel over the letter rows.
+    /// Select mode (the ⌶ button in the bar): the session and its panel over the letter rows.
     private var selectSession: SelectSession?
     private var selectPanel: SelectPanelView?
     /// Text copied or cut in select mode, kept in this process's own defaults.
@@ -121,6 +125,21 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         chip.addTarget(self, action: #selector(cycleProfile), for: .touchUpInside)
         chip.accessibilityLabel = "Profile"
         bar.addSubview(chip)
+        selectButton.setImage(UIImage(systemName: "text.cursor"), for: .normal)
+        selectButton.tintColor = Theme.text
+        selectButton.accessibilityLabel = "Select text"
+        selectButton.addTarget(self, action: #selector(tapSelect), for: .touchUpInside)
+        bar.addSubview(selectButton)
+        toast.font = .systemFont(ofSize: 14, weight: .semibold)
+        toast.textAlignment = .center
+        toast.textColor = .white
+        toast.backgroundColor = UIColor.systemBlue
+        toast.layer.cornerRadius = 8
+        toast.layer.masksToBounds = true
+        toast.alpha = 0
+        toast.adjustsFontSizeToFitWidth = true
+        toast.minimumScaleFactor = 0.7
+        bar.addSubview(toast)
         for i in 0..<3 {
             let b = UIButton(type: .system)
             b.titleLabel?.font = .systemFont(ofSize: 16)
@@ -220,11 +239,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 k.onRepeat = { [weak self] in self?.backspace() }
                 k.onWordDelete = { [weak self] in self?.deleteWord() }
             case .space:
-                k.configure(text: "space", style: .letter, fontSize: 16, hasHold: true)
-                k.setCorners(left: ",", right: ".")
-                // Hold space for select mode; keep holding and slide to grow or shrink the selection
-                k.onHold = { [weak self] in self?.openSelect() }
-                k.onHoldDrag = { [weak self] steps in self?.dragSelection(steps) }
+                k.configure(text: "space", style: .letter, fontSize: 16)
+                // The swipe-up strip is ! , . ? from left to right: the corners hint at it
+                k.setCorners(left: "! ,", right: ". ?")
                 k.onTap = { [weak self] in self?.space() }
                 k.onTrackpad = { [weak self] steps in self?.host?.moveCursor(by: steps) }
                 // Punctuation lives on the space bar: swipe up, then left (,) or right (.)
@@ -331,10 +348,12 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
         bar.frame = CGRect(x: left, y: y, width: width, height: m.barH)
         chip.frame = CGRect(x: 0, y: 0, width: 40, height: m.barH)
-        let sw = (width - 44) / 3
+        selectButton.frame = CGRect(x: 42, y: 0, width: 36, height: m.barH)
+        let sw = (width - 82) / 3
         for (i, b) in suggestionButtons.enumerated() {
-            b.frame = CGRect(x: 44 + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
+            b.frame = CGRect(x: 82 + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
         }
+        toast.frame = CGRect(x: 82, y: 4, width: width - 86, height: m.barH - 8)
         y += m.barH + m.gap
 
         if !hotkeyViews.isEmpty {
@@ -376,6 +395,22 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     // MARK: Select mode
 
+    @objc private func tapSelect() {
+        UIDevice.current.playInputClick()
+        if selectSession != nil { closeSelect() } else { openSelect() }
+    }
+
+    /// A short confirmation over the bar.
+    private func showToast(_ text: String) {
+        toast.text = "  \(text)  "
+        bar.bringSubviewToFront(toast)
+        toast.layer.removeAllAnimations()
+        toast.alpha = 1
+        UIView.animate(withDuration: 0.3, delay: 1.8, options: [.allowUserInteraction]) {
+            self.toast.alpha = 0
+        }
+    }
+
     private func openSelect() {
         guard let host, field.isLanguage || !(host.selectedText ?? "").isEmpty else { return }
         let session = SelectSession(before: host.contextBefore, after: host.contextAfter, systemSelection: host.selectedText)
@@ -390,6 +425,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 self?.selectSession?.toggleEdge()
                 self?.redrawSelect()
             }
+            panel.onAdjust = { [weak self] words in
+                self?.selectSession?.drag(words: words)
+                self?.redrawSelect()
+            }
+            panel.onSlide = { [weak self] steps in self?.dragSelection(steps) }
             panel.onAction = { [weak self] action in self?.performSelect(action) }
             panel.onSystemPaste = { [weak self] in
                 guard let self, let text = self.host?.clipboardText, !text.isEmpty else { return }
@@ -424,6 +464,16 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             clips.add(copied)
             if let d = try? JSONEncoder().encode(clips) { UserDefaults.standard.set(d, forKey: "clips") }
             if host.hasFullAccess { host.copyToClipboard(copied) }
+        }
+        // Say what happened: copying in particular shows nothing in the app
+        let fullAccess = host.hasFullAccess
+        switch action {
+        case .copy: showToast(fullAccess ? "Copied" : "Copied to Clips: tap ⌶ then Clips to paste")
+        case .cut: showToast(fullAccess ? "Cut" : "Cut to Clips: tap ⌶ then Clips to paste")
+        case .delete: showToast("Deleted")
+        case .fix: showToast(result.edits.isEmpty ? "Nothing to fix" : "Fixed")
+        case .paste: showToast("Pasted")
+        case .changeCase: break
         }
         if !result.edits.isEmpty {
             brain.session.noteExternalInsert()

@@ -241,6 +241,26 @@ public final class SelectSession {
         edge = edge == .start ? .end : .start
     }
 
+    /// The selection in its place in the text, for the panel's preview: up to `around`
+    /// characters on each side (cut at a word, with "…" where cut), and the selected text.
+    /// iOS has no way for a keyboard to highlight text in the app, so this is the highlight.
+    public func preview(around: Int = 40) -> (before: String, selected: String, after: String) {
+        guard !selection.isSystem else { return ("", selection.text, "") }
+        var b = String(before.dropLast(selection.back))
+        var a = String(after.dropFirst(selection.forward))
+        if b.count > around {
+            b = String(b.suffix(around))
+            if let sp = b.firstIndex(of: " ") { b = String(b[b.index(after: sp)...]) }
+            b = "…" + b
+        }
+        if a.count > around {
+            a = String(a.prefix(around))
+            if let sp = a.lastIndex(of: " ") { a = String(a[..<sp]) }
+            a += "…"
+        }
+        return (b, selection.text, a)
+    }
+
     public func perform(_ action: Action, fixer: Fixer) -> Result {
         let text = selection.text
         switch action {
