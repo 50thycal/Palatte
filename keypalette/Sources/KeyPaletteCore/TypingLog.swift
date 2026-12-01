@@ -11,7 +11,7 @@ import Foundation
 public struct KeystrokeEvent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case letter, space, backspace, wordDelete, punctuation, returnKey
-        case suggestion, emoji, autocorrect, undoAutocorrect, other
+        case suggestion, emoji, autocorrect, undoAutocorrect, feedback, other
     }
 
     public var kind: Kind
@@ -67,11 +67,14 @@ public final class TypingLog {
     public private(set) var file: File
     /// The newest events are kept past this (about 10 MB of JSON).
     public static let maxEvents = 100_000
+    /// This log's cap (a short in-memory log of the last keystrokes uses a small one).
+    public let cap: Int
     public private(set) var unsaved = 0
     private var lastAt: Date?
 
-    public init(file: File = File()) {
+    public init(file: File = File(), cap: Int = TypingLog.maxEvents) {
         self.file = file
+        self.cap = cap
     }
 
     public convenience init?(json: Data) {
@@ -90,7 +93,7 @@ public final class TypingLog {
         if let last = lastAt { e.dt = (date.timeIntervalSince(last) * 1000).rounded() / 1000 }
         lastAt = date
         file.events.append(e)
-        if file.events.count > Self.maxEvents { file.events.removeFirst(file.events.count - Self.maxEvents) }
+        if file.events.count > cap { file.events.removeFirst(file.events.count - cap) }
         unsaved += 1
     }
 

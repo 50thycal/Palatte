@@ -80,6 +80,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         kb.keyMorph = store.keyMorph
         kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         kb.host = self
+        // The feedback button's notes, where the app can list and export them
+        kb.onFeedback = { note in FeedbackStore.shared().add(note) }
         kb.onProfileChanged = { [weak self] p in
             self?.store.activeProfileID = p.id
             self?.updateHeight()

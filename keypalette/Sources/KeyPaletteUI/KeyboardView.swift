@@ -31,6 +31,19 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private let chip = UIButton(type: .system)
     /// Opens select mode (in the bar, beside the profile chip)
     private let selectButton = UIButton(type: .system)
+    /// Opens a feedback note (in the bar, beside select)
+    private let feedbackButton = UIButton(type: .system)
+    private var feedbackPanel: FeedbackPanelView?
+    /// The note's own text, while it is being written; the app's host waits meanwhile
+    private var feedbackHost: FeedbackTextHost?
+    private weak var appHost: KeyboardHost?
+    /// The last keystrokes, in memory only: saved with a feedback note, never otherwise
+    private let recentKeys = TypingLog(cap: 60)
+    /// Save a feedback note (the host writes it where the app can read it). Return false
+    /// when it couldn't be saved. Without it there is no feedback button.
+    public var onFeedback: ((FeedbackNote) -> Bool)? {
+        didSet { feedbackButton.isHidden = onFeedback == nil; setNeedsLayout() }
+    }
     /// A short confirmation over the bar ("Copied", "Deleted")
     private let toast = UILabel()
     private var suggestionButtons: [UIButton] = []
@@ -139,6 +152,12 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         selectButton.accessibilityLabel = "Select text"
         selectButton.addTarget(self, action: #selector(tapSelect), for: .touchUpInside)
         bar.addSubview(selectButton)
+        feedbackButton.setImage(UIImage(systemName: "exclamationmark.bubble"), for: .normal)
+        feedbackButton.tintColor = Theme.text
+        feedbackButton.accessibilityLabel = "Feedback"
+        feedbackButton.addTarget(self, action: #selector(tapFeedback), for: .touchUpInside)
+        feedbackButton.isHidden = true
+        bar.addSubview(feedbackButton)
         toast.font = .systemFont(ofSize: 14, weight: .semibold)
         toast.textAlignment = .center
         toast.textColor = .white
@@ -359,11 +378,18 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         bar.frame = CGRect(x: left, y: y, width: width, height: m.barH)
         chip.frame = CGRect(x: 0, y: 0, width: 40, height: m.barH)
         selectButton.frame = CGRect(x: 42, y: 0, width: 36, height: m.barH)
-        let sw = (width - 82) / 3
+        feedbackButton.frame = CGRect(x: 78, y: 0, width: 34, height: m.barH)
+        let sx: CGFloat = feedbackButton.isHidden ? 82 : 114
+        let sw = (width - sx) / 3
         for (i, b) in suggestionButtons.enumerated() {
-            b.frame = CGRect(x: 82 + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
+            b.frame = CGRect(x: sx + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
         }
         toast.frame = CGRect(x: 82, y: 4, width: width - 86, height: m.barH - 8)
+        if let panel = feedbackPanel {
+            panel.frame = CGRect(x: 0, y: 2, width: width, height: m.barH - 4)
+            bar.bringSubviewToFront(panel)
+            bar.bringSubviewToFront(toast)
+        }
         y += m.barH + m.gap
 
         if !hotkeyViews.isEmpty {
@@ -407,7 +433,69 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     @objc private func tapSelect() {
         UIDevice.current.playInputClick()
+        if feedbackHost != nil { return }
         if selectSession != nil { closeSelect() } else { openSelect() }
+    }
+
+    // MARK: Feedback
+
+    @objc private func tapFeedback() {
+        UIDevice.current.playInputClick()
+        if feedbackHost != nil { closeFeedback() } else { openFeedback() }
+    }
+
+    /// Open a note: the keys type into it until Save or ✕. What was happening is taken
+    /// now, before the note's own typing.
+    private var feedbackContext: FeedbackNote?
+
+    private func openFeedback() {
+        if selectSession != nil { closeSelect() }
+        let h = host
+        feedbackContext = FeedbackNote(
+            text: "",
+            before: h.map { String($0.contextBefore.suffix(120)) },
+            after: h.map { String($0.contextAfter.prefix(60)) },
+            field: field.kind.rawValue,
+            profile: activeProfile.name,
+            recent: FeedbackNote.recent(from: recentKeys, last: 40),
+            logTime: typingLog.map { Date().timeIntervalSince($0.file.started) })
+        let fh = FeedbackTextHost()
+        let panel = FeedbackPanelView()
+        fh.onChange = { [weak panel] t in panel?.show(t) }
+        panel.onCancel = { [weak self] in self?.closeFeedback() }
+        panel.onSave = { [weak self] in self?.saveFeedback() }
+        bar.addSubview(panel)
+        feedbackPanel = panel
+        feedbackHost = fh
+        appHost = host
+        brain.session.reset()
+        if currentLayer != .letters { currentLayer = .letters; rebuild() }
+        host = fh
+        setNeedsLayout()
+    }
+
+    private func saveFeedback() {
+        guard let fh = feedbackHost, var note = feedbackContext else { return }
+        let text = fh.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        note.text = text
+        note.date = Date()
+        note.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let saved = onFeedback?(note) ?? false
+        typingLog?.record(KeystrokeEvent(kind: .feedback, typed: text))
+        closeFeedback()
+        showToast(saved ? "Feedback saved" : "Not saved: turn on Allow Full Access")
+    }
+
+    private func closeFeedback() {
+        feedbackPanel?.removeFromSuperview()
+        feedbackPanel = nil
+        feedbackHost = nil
+        feedbackContext = nil
+        brain.session.reset()
+        host = appHost
+        appHost = nil
+        setNeedsLayout()
     }
 
     /// A short confirmation over the bar.
@@ -594,11 +682,16 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// Record a keystroke (when the log is on and the field is language), and the
     /// autocorrection it set off, if any.
     private func log(_ event: KeystrokeEvent, correctionBefore: (original: String, corrected: String)? = nil) {
-        guard let typingLog, field.isLanguage else { return }
-        typingLog.record(event)
+        // Not the note's own typing, and never in web address, email or number fields
+        guard feedbackHost == nil, field.isLanguage else { return }
+        var events = [event]
         if let c = brain.session.lastCorrection, correctionBefore.map({ $0 != c }) ?? true, event.kind != .backspace {
-            typingLog.record(KeystrokeEvent(kind: .autocorrect, from: c.original, to: c.corrected))
+            events.append(KeystrokeEvent(kind: .autocorrect, from: c.original, to: c.corrected))
         }
+        // The last few keystrokes are kept in memory for a feedback note
+        events.forEach { recentKeys.record($0) }
+        guard let typingLog else { return }
+        events.forEach { typingLog.record($0) }
         onTypingLogged?()
     }
 
@@ -631,6 +724,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private func returnKey() {
         guard let host else { return }
+        if feedbackHost != nil { saveFeedback(); return }
         let had = brain.session.lastCorrection
         host.perform(brain.session.returnKey(before: host.contextBefore))
         log(KeystrokeEvent(kind: .returnKey), correctionBefore: had)
@@ -770,7 +864,8 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     }
 
     private func updateLearning() {
-        brain.session.learning = learnsTyping && (host?.textIsLanguage ?? true)
+        // A feedback note isn't the person's writing: nothing is learned from it
+        brain.session.learning = learnsTyping && feedbackHost == nil && (host?.textIsLanguage ?? true)
     }
 
     private func refreshSuggestions() {

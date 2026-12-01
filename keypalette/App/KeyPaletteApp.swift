@@ -30,6 +30,9 @@ final class AppModel: ObservableObject {
     @Published var typingLogSummary = TypingLogSummary()
     @Published var typingLogCount = 0
     let typingLogStore = TypingLogStore.shared()
+    /// Notes from the keyboard's feedback button
+    @Published var feedbackNotes: [FeedbackNote] = []
+    let feedbackStore = FeedbackStore.shared()
 
     let words: [String]
     let lexicon = Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
@@ -55,6 +58,26 @@ final class AppModel: ObservableObject {
         learnTyping = store.learnTyping
         reload()
         refreshTypingLog()
+        refreshFeedback()
+    }
+
+    func refreshFeedback() {
+        feedbackNotes = feedbackStore.load()
+    }
+
+    func deleteFeedback() {
+        feedbackStore.delete()
+        refreshFeedback()
+    }
+
+    /// The notes to share, as one JSON file named with today's date.
+    func feedbackExport() -> URL? {
+        let notes = feedbackStore.load()
+        guard !notes.isEmpty else { return nil }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("keypalette-feedback-\(f.string(from: Date())).json")
+        return (try? feedbackStore.json(notes).write(to: url, options: .atomic)) != nil ? url : nil
     }
 
     var typingLogOn: Bool {
