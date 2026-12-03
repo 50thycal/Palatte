@@ -16,6 +16,7 @@ struct RootView: View {
 
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showForget = false
     @State private var showDeleteLog = false
     @State private var exportURL: URL?
@@ -49,6 +50,7 @@ struct SetupView: View {
                             Text("It happens the next time the keyboard opens. Your profiles and their words are kept.")
                         }
                 }
+                connectionSection
                 feedbackSection
                 typingLogSection
                 Section("Good to know") {
@@ -58,11 +60,39 @@ struct SetupView: View {
                 }
             }
             .navigationTitle("Key Palette")
-            .onAppear {
-                model.refreshTypingLog()
-                model.refreshFeedback()
-                exportURL = model.typingLogExport()
-                feedbackURL = model.feedbackExport()
+            .onAppear(perform: refreshAll)
+            // Coming back from another app: the keyboard may have saved notes and keystrokes
+            .onChange(of: scenePhase) { _, phase in if phase == .active { refreshAll() } }
+        }
+    }
+
+    private func refreshAll() {
+        model.refreshTypingLog()
+        model.refreshFeedback()
+        exportURL = model.typingLogExport()
+        feedbackURL = model.feedbackExport()
+    }
+
+    /// Whether the keyboard and the app can see each other's data, and when the keyboard
+    /// last opened. Notes and the typing log only reach the app through this.
+    private var connectionSection: some View {
+        Section(header: Text("Keyboard connection")) {
+            if !model.hasSharedContainer {
+                Label("This build can't share data between the app and the keyboard (its App Group is missing). Feedback notes, the typing log and settings won't reach each other.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            } else if let s = model.keyboardStatus {
+                LabeledContent("Keyboard last opened", value: s.seen.formatted(.relative(presentation: .named)))
+                LabeledContent("Allow Full Access", value: s.fullAccess ? "On" : "Off")
+                if !s.fullAccess {
+                    Text("Turn on Allow Full Access so the keyboard can save feedback notes and the typing log for this app.")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+                if s.logSaveFailed {
+                    Label("The keyboard's last typing-log save failed.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            } else {
+                Text("Not connected yet: switch to Key Palette in any app once.").foregroundStyle(.secondary)
             }
         }
     }
@@ -102,9 +132,14 @@ struct SetupView: View {
             if model.typingLogOn, let until = model.typingLogUntil {
                 Text("Recording until \(until.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(.secondary)
             }
+            if model.typingLogOn || model.typingLogCount > 0 {
+                LabeledContent("Keystrokes saved", value: "\(model.typingLogCount)")
+                if model.typingLogCount == 0 {
+                    ShareLink("Export log", item: URL(fileURLWithPath: "/")).disabled(true)
+                }
+            }
             if model.typingLogCount > 0 {
                 let s = model.typingLogSummary
-                LabeledContent("Keystrokes", value: "\(model.typingLogCount)")
                 if let wpm = s.wordsPerMinute { LabeledContent("Speed within words", value: "\(Int(wpm.rounded())) wpm") }
                 LabeledContent("Backspaces per letter", value: String(format: "%.0f%%", s.backspaceRate * 100))
                 LabeledContent("Autocorrections (undone)", value: "\(s.autocorrections) (\(s.autocorrectionsUndone))")

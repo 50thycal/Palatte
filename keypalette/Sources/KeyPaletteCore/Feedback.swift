@@ -60,16 +60,27 @@ public struct FeedbackStore {
         self.url = url
     }
 
-    public static func shared() -> FeedbackStore {
-        let fm = FileManager.default
-        #if canImport(Darwin)
-        if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: ProfileStore.appGroup) {
-            return FeedbackStore(url: group.appendingPathComponent("feedback.json"))
-        }
-        #endif
-        let dir = (fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory)
-            .appendingPathComponent("KeyPalette", isDirectory: true)
-        return FeedbackStore(url: dir.appendingPathComponent("feedback.json"))
+    /// The App Group's notes (where the app reads them), or nil without the App Group.
+    public static func shared() -> FeedbackStore? {
+        ProfileStore.sharedContainer.map { FeedbackStore(url: $0.appendingPathComponent("feedback.json")) }
+    }
+
+    /// This process's own notes: where the keyboard keeps a note it couldn't share, until
+    /// it can (`moveAll(to:)`).
+    public static func local() -> FeedbackStore {
+        FeedbackStore(url: ProfileStore.localFolder.appendingPathComponent("feedback.json"))
+    }
+
+    /// Move every note here into `other` (oldest first), and delete them here once they're
+    /// written there. Returns how many moved.
+    @discardableResult
+    public func moveAll(to other: FeedbackStore) -> Int {
+        let notes = load()
+        guard !notes.isEmpty else { return 0 }
+        let merged = other.load() + notes.filter { n in !other.load().contains { $0.id == n.id } }
+        guard other.save(merged.sorted { $0.date < $1.date }) else { return 0 }
+        delete()
+        return notes.count
     }
 
     private static let decoder: JSONDecoder = {

@@ -17,12 +17,31 @@ public final class ProfileStore {
     private static let learnTypingKey = "learnTyping"
     private static let historyResetKey = "typingHistoryResetAt"
     private static let typingLogKey = "typingLogUntil"
+    private static let statusKey = "keyboardStatus"
     private static let maxLearned = 500
 
     public init(directory: URL, defaults: UserDefaults = .standard) {
         self.directory = directory
         self.defaults = defaults
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// The App Group container the app and the keyboard share, or nil when this build
+    /// isn't signed with the App Group (then each keeps its own data and they can't see
+    /// each other's: the app shows that as a problem instead of failing quietly).
+    public static var sharedContainer: URL? {
+        #if canImport(Darwin)
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        #else
+        return nil
+        #endif
+    }
+
+    /// This process's own folder, used when there's no shared container.
+    public static var localFolder: URL {
+        let fm = FileManager.default
+        return (fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory)
+            .appendingPathComponent("KeyPalette", isDirectory: true)
     }
 
     /// The shared store: the App Group container if this build is signed with it.
@@ -120,6 +139,26 @@ public final class ProfileStore {
 
     public func typingLogIsOn(now: Date = Date()) -> Bool {
         (typingLogUntil ?? .distantPast) > now
+    }
+
+    // MARK: Keyboard status (written by the keyboard, shown in the app)
+
+    /// The keyboard reports in each time it opens, so the app can show it is connected,
+    /// whether it has Full Access, and whether its last typing-log save worked.
+    public struct KeyboardStatus: Codable, Equatable, Sendable {
+        public var seen: Date
+        public var fullAccess: Bool
+        public var logSaveFailed: Bool
+        public init(seen: Date = Date(), fullAccess: Bool, logSaveFailed: Bool = false) {
+            self.seen = seen
+            self.fullAccess = fullAccess
+            self.logSaveFailed = logSaveFailed
+        }
+    }
+
+    public var keyboardStatus: KeyboardStatus? {
+        get { defaults.data(forKey: Self.statusKey).flatMap { try? JSONDecoder().decode(KeyboardStatus.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.statusKey) }
     }
 
     // MARK: Learned words

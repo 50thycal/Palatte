@@ -191,15 +191,10 @@ public struct TypingLogStore {
         self.url = url
     }
 
+    /// The App Group's log (the app can show and export it), or this process's own
+    /// folder when the build has no App Group (`ProfileStore.sharedContainer` is nil).
     public static func shared() -> TypingLogStore {
-        let fm = FileManager.default
-        #if canImport(Darwin)
-        if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: ProfileStore.appGroup) {
-            return TypingLogStore(url: group.appendingPathComponent("typing-log.json"))
-        }
-        #endif
-        let dir = (fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory)
-            .appendingPathComponent("KeyPalette", isDirectory: true)
+        let dir = ProfileStore.sharedContainer ?? ProfileStore.localFolder
         return TypingLogStore(url: dir.appendingPathComponent("typing-log.json"))
     }
 
