@@ -73,6 +73,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         super.viewDidLoad()
         let profiles = loadProfiles()
         let brain = Brain(words: Self.loadWords(), lexicon: Self.loadLexicon(), profile: profiles.first ?? .plain)
+        // Builds without the App Group kept learned words in the keyboard's own settings
+        if ProfileStore.sharedContainer != nil { store.takeLearnedWords(from: .standard) }
         brain.engine.learned = Set(store.learnedWords())
         brain.engine.history = historyStore.load()
 

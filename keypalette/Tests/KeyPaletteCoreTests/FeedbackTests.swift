@@ -58,3 +58,18 @@ final class FeedbackMoveTests: XCTestCase {
         XCTAssertEqual(ps.keyboardStatus, s)
     }
 }
+
+final class LearnedWordsMoveTests: XCTestCase {
+    func testLearnedWordsMoveIntoTheSharedSettingsOnce() {
+        let shared = UserDefaults(suiteName: "kp-lw-s-\(UUID().uuidString)")!
+        let own = UserDefaults(suiteName: "kp-lw-o-\(UUID().uuidString)")!
+        let ps = ProfileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("kp-lw"), defaults: shared)
+        ps.addLearned("zandra")
+        own.set(["kalani", "zandra"], forKey: "learnedWords")
+        XCTAssertEqual(ps.takeLearnedWords(from: own), 2)
+        XCTAssertEqual(ps.learnedWords(), ["zandra", "kalani"])
+        XCTAssertNil(own.stringArray(forKey: "learnedWords"))
+        XCTAssertEqual(ps.takeLearnedWords(from: own), 0)
+        XCTAssertEqual(ps.takeLearnedWords(from: shared), 0, "never from itself")
+    }
+}

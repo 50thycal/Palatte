@@ -175,6 +175,16 @@ public final class ProfileStore {
         defaults.set(Array(list.suffix(Self.maxLearned)), forKey: Self.learnedKey)
     }
 
+    /// Words learned into another store (the keyboard's own settings, from builds that
+    /// had no App Group) are added here once, then removed there. Returns how many moved.
+    @discardableResult
+    public func takeLearnedWords(from other: UserDefaults) -> Int {
+        guard other !== defaults, let words = other.stringArray(forKey: Self.learnedKey), !words.isEmpty else { return 0 }
+        words.forEach(addLearned)
+        other.removeObject(forKey: Self.learnedKey)
+        return words.count
+    }
+
     public func clearLearned() {
         defaults.removeObject(forKey: Self.learnedKey)
     }
