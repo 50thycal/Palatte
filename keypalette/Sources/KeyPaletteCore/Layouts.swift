@@ -77,6 +77,18 @@ public enum Layouts {
         return r
     }
 
+    /// The letters without a space bar ("Gestures": strokes type space and punctuation,
+    /// see `Stroke`): three rows that take the bottom row's height. 123 and return sit at
+    /// the ends of the A-L row, in what are otherwise its half-key margins.
+    public static func gestureLetters() -> [[KeyDef]] {
+        let r = rows(.letters)
+        return [
+            r[0],
+            [KeyDef(action: .layer, label: "123", layer: .numbers, width: 0.8)] + r[1] + [KeyDef(action: .enter, width: 0.8)],
+            r[2],
+        ]
+    }
+
     /// The number pad: 1-9, then 0 with a decimal point, phone symbols or nothing.
     public static func pad(_ field: FieldTraits.Kind) -> [[KeyDef]] {
         let digits = ["123", "456", "789"].map { $0.map { KeyDef.key($0) } }

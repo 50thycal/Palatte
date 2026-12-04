@@ -1,12 +1,13 @@
 #if canImport(UIKit)
 import UIKit
+import KeyPaletteCore
 
 /// One key. It tracks its own touch, so a swipe up, a long press and a
 /// space-bar drag are all decided here and reported through closures.
 final class KeyView: UIView {
     enum Style { case letter, action, hot, plain }
 
-    private enum Mode { case tap, alt, down, hold, trackpad, repeating, accents, wordSwipe, punct }
+    private enum Mode { case tap, alt, down, hold, trackpad, repeating, accents, wordSwipe, punct, stroke }
 
     var onPress: (() -> Void)?
     var onTap: (() -> Void)?
@@ -29,6 +30,10 @@ final class KeyView: UIView {
     /// What swiping down types (the opposite case of a tap), read when the swipe starts; nil: no swipe down.
     var downProvider: (() -> String?)?
     var onDown: (() -> Void)?
+    /// Letter keys in the Gestures layout: a long stroke (more than about a key) types
+    /// space or punctuation instead of the key (see `Stroke`).
+    var onStroke: ((Stroke) -> Void)?
+    private var strokeDelta = CGPoint.zero
 
     private let label = UILabel()
     private let altLabel = UILabel()
@@ -247,6 +252,19 @@ final class KeyView: UIView {
             return
         }
 
+        // A long stroke beats this key's own flicks (symbol up, capital down)
+        if onStroke != nil, mode == .tap || mode == .alt || mode == .down || mode == .stroke {
+            strokeDelta = CGPoint(x: dx, y: dy)
+            if mode != .stroke, Stroke.classify(dx: Double(dx), dy: Double(dy), keyWidth: Double(bounds.width)) != nil {
+                mode = .stroke
+                holdTimer?.invalidate()
+                altLabel.font = .systemFont(ofSize: style == .hot ? 9 : 10)
+                hideBubble()
+                applyColors(pressed: false)
+            }
+            if mode == .stroke { return }
+        }
+
         if onWordDelete != nil {
             // Swiping left on delete removes whole words, one more per step further
             if mode == .tap || mode == .repeating, dx < -Self.wordSwipeStart {
@@ -297,6 +315,8 @@ final class KeyView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let finished = mode
+        let stroke = finished == .stroke
+            ? Stroke.classify(dx: Double(strokeDelta.x), dy: Double(strokeDelta.y), keyWidth: Double(bounds.width)) : nil
         let picked = (finished == .accents || finished == .punct) && stripSelected < stripChoices.count ? stripChoices[stripSelected] : nil
         cleanup()
         switch finished {
@@ -305,6 +325,8 @@ final class KeyView: UIView {
         case .down: onDown?()
         case .accents: if let picked { onAccent?(picked) }
         case .punct: if let picked { onPunctuation?(picked) }
+        // A stroke that came back short of the threshold types nothing
+        case .stroke: if let stroke { onStroke?(stroke) }
         case .hold, .trackpad, .repeating, .wordSwipe: break
         }
     }
