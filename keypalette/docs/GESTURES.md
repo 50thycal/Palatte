@@ -1,7 +1,7 @@
 # Gestures layout (no space bar)
 
 The owner's idea: drop the bottom row and give its height to the three letter rows
-(each about 30% taller). Space and punctuation become strokes across the letters.
+(each about 13% taller). Space and punctuation become strokes across the letters.
 
 | Stroke (longer than about a key, from any letter) | Types |
 |---|---|
@@ -14,8 +14,13 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 - **Short flicks keep their meaning.** Up types the key's symbol and down types the
   capital. A stroke needs at least 44 pt, or 1.25 key widths on wide keys
   (`Stroke.threshold`), so a sloppy fast tap stays a tap.
-- **123 and return** sit at the ends of the A–L row (0.8 keys each), in its old margins.
-  😀 moves to the bar. 🌐, when iOS asks for it, goes before 123.
+- **The letter rows hold only letters.** Shift, 123, return and delete share a short row
+  below them, 0.55 of a letter row's height (`Layouts.gestureActionRowScale`). That makes
+  the letter rows about 13% taller than the classic layout. Z–M are 20% wider than the
+  other letters, so they stay close to their usual reach. 😀 moves to the bar. 🌐, when
+  iOS asks for it, goes after 123.
+- **The strip under the keys** (🌐 and 🎤 on Face ID iPhones) belongs to iOS: a
+  keyboard can't draw in it or use its height.
 - **Only on the letters layer in plain text fields.** The numbers and symbols layers keep
   their bottom row (ABC, space, return). Web address and email fields keep their own rows.
 - **Hold the profile chip** to switch between Gestures and the classic space bar. The

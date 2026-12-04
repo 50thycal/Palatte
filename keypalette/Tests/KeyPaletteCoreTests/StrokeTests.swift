@@ -59,10 +59,11 @@ final class StrokeTests: XCTestCase {
 
     func testGestureLettersHaveNoSpaceBar() {
         let rows = Layouts.gestureLetters()
-        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.count, 4)
         XCTAssertFalse(rows.joined().contains { $0.action == .space })
-        XCTAssertEqual(rows[1].first?.action, .layer)
-        XCTAssertEqual(rows[1].last?.action, .enter)
-        XCTAssertEqual(rows[1].compactMap { $0.char }.joined(), "asdfghjkl")
+        // The letter rows hold only letters; the actions share the short row below
+        XCTAssertEqual(rows[0...2].map { $0.compactMap { $0.char }.joined() }, ["qwertyuiop", "asdfghjkl", "zxcvbnm"])
+        XCTAssertTrue(rows[0...2].joined().allSatisfy { $0.action == nil })
+        XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .enter, .backspace])
     }
 }

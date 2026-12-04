@@ -258,7 +258,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         let globe = host?.showsGlobeKey ?? true
         if globe {
             // iOS asks every keyboard to offer a way to switch to the next one
-            if gestures { defs[1].insert(KeyDef(action: .globe, label: "🌐", width: 0.8), at: 0) }
+            if gestures { defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: 2) }
             else { defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1) }
         }
         // Without a bottom row the emoji key moves to the bar
@@ -441,11 +441,17 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // The emoji grid takes the key rows' place
             panel.frame = CGRect(x: left, y: y, width: width, height: 4 * m.rowH + 3 * m.gap)
         }
-        // The Gestures layout has three rows in the height of four: bigger keys
-        let gestures = usesGestureLayout && rowViews.count == 3
-        let rowH = gestures ? (4 * m.rowH + m.gap) / 3 : m.rowH
+        // The Gestures layout: three letter rows and a short action row in the height of
+        // four rows, so the letters are taller
+        let gestures = usesGestureLayout && rowViews.count == 4
+        let actionScale = CGFloat(Layouts.gestureActionRowScale)
+        let letterH = gestures ? 4 * m.rowH / (3 + actionScale) : m.rowH
         for (r, views) in rowViews.enumerated() {
-            let inset = currentLayer == .letters && r == 1 && !gestures ? width * 0.05 : 0
+            let rowH = gestures && r == 3 ? letterH * actionScale : letterH
+            var inset: CGFloat = currentLayer == .letters && r == 1 ? width * 0.05 : 0
+            // Z-M alone on its row: a little wider than the other letters, close to where they
+            // sit beside shift and delete, so the reach is the same
+            if gestures && r == 2 { inset = width * 0.08 }
             layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
             y += rowH + m.gap
         }
