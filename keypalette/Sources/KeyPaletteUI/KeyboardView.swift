@@ -31,6 +31,21 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private let chip = UIButton(type: .system)
     /// Opens select mode (in the bar, beside the profile chip)
     private let selectButton = UIButton(type: .system)
+    /// The Gestures layout (no space bar: strokes type space . , ? !), or the classic space
+    /// bar. Kept in this process's own settings and switched by holding the profile chip,
+    /// so it works even when the app's settings can't reach the keyboard.
+    public var gestureSpace: Bool = UserDefaults.standard.object(forKey: "gestureSpace") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(gestureSpace, forKey: "gestureSpace")
+            rebuild()
+        }
+    }
+    private var punctuationStrokes = PunctuationStrokes()
+    /// Opens the emoji keyboard from the bar when there's no bottom row for its key
+    private let emojiBarButton = UIButton(type: .system)
+    /// Letters without a space bar: only in plain text fields (web address and email
+    /// fields keep their own bottom rows)
+    private var usesGestureLayout: Bool { gestureSpace && currentLayer == .letters && field.kind == .text }
     /// Opens a feedback note (in the bar, beside select)
     private let feedbackButton = UIButton(type: .system)
     private var feedbackPanel: FeedbackPanelView?
@@ -146,7 +161,17 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         chip.titleLabel?.font = .systemFont(ofSize: 18)
         chip.addTarget(self, action: #selector(cycleProfile), for: .touchUpInside)
         chip.accessibilityLabel = "Profile"
+        // Hold the chip: switch between the Gestures layout and the space bar
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(toggleGestureSpace(_:)))
+        hold.minimumPressDuration = 0.5
+        chip.addGestureRecognizer(hold)
         bar.addSubview(chip)
+        emojiBarButton.setTitle("😀", for: .normal)
+        emojiBarButton.titleLabel?.font = .systemFont(ofSize: 20)
+        emojiBarButton.accessibilityLabel = "Emoji"
+        emojiBarButton.addTarget(self, action: #selector(tapEmojiBar), for: .touchUpInside)
+        emojiBarButton.isHidden = true
+        bar.addSubview(emojiBarButton)
         selectButton.setImage(UIImage(systemName: "text.cursor"), for: .normal)
         selectButton.tintColor = Theme.text
         selectButton.accessibilityLabel = "Select text"
@@ -228,13 +253,17 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         emojiPanel?.removeFromSuperview()
         emojiPanel = nil
 
-        var defs = Layouts.rows(currentLayer, field: field.kind)
+        let gestures = usesGestureLayout
+        var defs = gestures ? Layouts.gestureLetters() : Layouts.rows(currentLayer, field: field.kind)
         let globe = host?.showsGlobeKey ?? true
         if globe {
             // iOS asks every keyboard to offer a way to switch to the next one
-            defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1)
+            if gestures { defs[1].insert(KeyDef(action: .globe, label: "🌐", width: 0.8), at: 0) }
+            else { defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1) }
         }
-        if emojiIndex != nil, field.isLanguage, currentLayer != .pad {
+        // Without a bottom row the emoji key moves to the bar
+        emojiBarButton.isHidden = !(gestures && emojiIndex != nil)
+        if !gestures, emojiIndex != nil, field.isLanguage, currentLayer != .pad {
             // The emoji key sits after the layer key (and the globe), as on the system keyboard
             defs[3].insert(KeyDef(action: .emoji, label: "😀"), at: globe ? 2 : 1)
         }
@@ -311,6 +340,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // the keys are only redrawn when shift changes, so a captured capital would
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
+            if usesGestureLayout, ch.count == 1, ch.first?.isLetter == true {
+                k.onStroke = { [weak self] s in self?.stroke(s) }
+            }
             if let alt = def.alt, letters || currentLayer == .pad { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
             if letters, ch.count == 1, ch.first?.isLetter == true {
                 // Swipe down types the opposite case of a tap: a capital, or a lowercase
@@ -379,7 +411,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         chip.frame = CGRect(x: 0, y: 0, width: 40, height: m.barH)
         selectButton.frame = CGRect(x: 42, y: 0, width: 36, height: m.barH)
         feedbackButton.frame = CGRect(x: 78, y: 0, width: 34, height: m.barH)
-        let sx: CGFloat = feedbackButton.isHidden ? 82 : 114
+        var sx: CGFloat = feedbackButton.isHidden ? 82 : 114
+        if !emojiBarButton.isHidden {
+            emojiBarButton.frame = CGRect(x: sx - 2, y: 0, width: 34, height: m.barH)
+            sx += 34
+        }
         let sw = (width - sx) / 3
         for (i, b) in suggestionButtons.enumerated() {
             b.frame = CGRect(x: sx + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
@@ -405,10 +441,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // The emoji grid takes the key rows' place
             panel.frame = CGRect(x: left, y: y, width: width, height: 4 * m.rowH + 3 * m.gap)
         }
+        // The Gestures layout has three rows in the height of four: bigger keys
+        let gestures = usesGestureLayout && rowViews.count == 3
+        let rowH = gestures ? (4 * m.rowH + m.gap) / 3 : m.rowH
         for (r, views) in rowViews.enumerated() {
-            let inset = currentLayer == .letters && r == 1 ? width * 0.05 : 0
-            layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: m.rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
-            y += m.rowH + m.gap
+            let inset = currentLayer == .letters && r == 1 && !gestures ? width * 0.05 : 0
+            layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
+            y += rowH + m.gap
         }
         morph.setKeys(letterViews.map { c, v in
             let f = v.frame
@@ -895,6 +934,43 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             correctionBefore: brain.session.lastCorrection)
         if let w = edit.learned { host.didLearn(w) }
         afterEdit()
+    }
+
+    // MARK: Gestures layout
+
+    /// A long stroke across the letters: down space, left period, right comma, up "?"
+    /// (up twice quickly: "!").
+    private func stroke(_ s: Stroke) {
+        guard let host else { return }
+        UIDevice.current.playInputClick()
+        switch s {
+        case .down:
+            space()
+        case .left, .right:
+            typeCharacter(s.text)
+        case .up:
+            switch punctuationStrokes.up(at: Date(), before: host.contextBefore) {
+            case .type(let q):
+                typeCharacter(q)
+            case .replace(let delete, let insert):
+                host.perform(Edit(delete: delete, insert: insert))
+                brain.session.noteExternalInsert()
+                afterEdit()
+            }
+        }
+    }
+
+    @objc private func toggleGestureSpace(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began else { return }
+        UIDevice.current.playInputClick()
+        gestureSpace.toggle()
+        showToast(gestureSpace ? "Gestures: swipe down for space" : "Space bar")
+    }
+
+    @objc private func tapEmojiBar() {
+        UIDevice.current.playInputClick()
+        currentLayer = .emoji
+        rebuild()
     }
 
     @objc private func cycleProfile() {

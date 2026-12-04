@@ -1,0 +1,68 @@
+import Foundation
+
+/// Gesture typing without a space bar (the "Gestures" layout): a long stroke across the
+/// letter keys types space or punctuation instead of a letter.
+///
+/// - down: space
+/// - left: period
+/// - right: comma
+/// - up: question mark; up twice quickly: exclamation mark (the "?" becomes "!")
+///
+/// A stroke has to be long (more than about a key) so a sloppy fast tap stays a tap;
+/// a short flick on one key keeps its own meaning (up: the key's symbol, down: capital).
+public enum Stroke: String, Sendable, CaseIterable {
+    case up, down, left, right
+
+    /// What a stroke types (up's second stroke is handled by `PunctuationStrokes`).
+    public var text: String {
+        switch self {
+        case .down: return " "
+        case .left: return "."
+        case .right: return ","
+        case .up: return "?"
+        }
+    }
+
+    /// How far a finger must travel for a stroke, given the key's width in points.
+    public static func threshold(keyWidth: Double) -> Double {
+        max(44, keyWidth * 1.25)
+    }
+
+    /// The stroke for a finger that moved (dx, dy) points (y grows downward), or nil when
+    /// it hasn't gone far enough. The longer axis decides; a diagonal near 45° still picks one.
+    public static func classify(dx: Double, dy: Double, keyWidth: Double) -> Stroke? {
+        guard (dx * dx + dy * dy).squareRoot() >= threshold(keyWidth: keyWidth) else { return nil }
+        if abs(dy) >= abs(dx) { return dy > 0 ? .down : .up }
+        return dx > 0 ? .right : .left
+    }
+}
+
+/// Turns "?" into "!" when a second up stroke follows quickly.
+public struct PunctuationStrokes: Sendable {
+    /// Two up strokes within this are one "!" (seconds).
+    public static let doubleWindow: TimeInterval = 0.7
+    private var lastQuestion: Date?
+
+    public init() {}
+
+    public enum Result: Equatable, Sendable {
+        /// Type this.
+        case type(String)
+        /// Delete the "?" just typed (and the space typed after it, if any) and put "!" there.
+        case replace(delete: Int, insert: String)
+    }
+
+    /// An up stroke at `now`; `before` is the text before the caret.
+    public mutating func up(at now: Date, before: String) -> Result {
+        if let last = lastQuestion, now.timeIntervalSince(last) <= Self.doubleWindow {
+            // After a suggestion the "?" comes with a space ("word? ")
+            if before.hasSuffix("?") { lastQuestion = nil; return .replace(delete: 1, insert: "!") }
+            if before.hasSuffix("? ") { lastQuestion = nil; return .replace(delete: 2, insert: "! ") }
+        }
+        lastQuestion = now
+        return .type("?")
+    }
+
+    /// Anything else typed: a later up stroke starts afresh.
+    public mutating func reset() { lastQuestion = nil }
+}

@@ -1,0 +1,68 @@
+import XCTest
+@testable import KeyPaletteCore
+
+final class StrokeTests: XCTestCase {
+    func testShortMovesStayTaps() {
+        // A fast, sloppy tap drifts a few points; a flick on one key is under a key's width
+        XCTAssertNil(Stroke.classify(dx: 6, dy: 9, keyWidth: 36))
+        XCTAssertNil(Stroke.classify(dx: 0, dy: 30, keyWidth: 36), "a short flick down is the capital, not space")
+        XCTAssertNil(Stroke.classify(dx: 0, dy: -30, keyWidth: 36), "a short flick up is the key's symbol")
+    }
+
+    func testLongStrokes() {
+        XCTAssertEqual(Stroke.classify(dx: 5, dy: 80, keyWidth: 36), .down)
+        XCTAssertEqual(Stroke.classify(dx: -70, dy: 10, keyWidth: 36), .left)
+        XCTAssertEqual(Stroke.classify(dx: 70, dy: -20, keyWidth: 36), .right)
+        XCTAssertEqual(Stroke.classify(dx: 10, dy: -60, keyWidth: 36), .up)
+        XCTAssertEqual(Stroke.down.text, " ")
+        XCTAssertEqual(Stroke.left.text, ".")
+        XCTAssertEqual(Stroke.right.text, ",")
+    }
+
+    func testThresholdGrowsWithBigKeys() {
+        XCTAssertEqual(Stroke.threshold(keyWidth: 30), 44)
+        XCTAssertEqual(Stroke.threshold(keyWidth: 80), 100)
+    }
+
+    func testUpTwiceQuicklyIsExclamation() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        XCTAssertEqual(p.up(at: t, before: "really"), .type("?"))
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(0.4), before: "really?"), .replace(delete: 1, insert: "!"))
+        // A third stroke starts a new "?"
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(0.6), before: "really!"), .type("?"))
+    }
+
+    func testAfterASuggestionTheSpaceIsKept() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        _ = p.up(at: t, before: "really ")
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(0.3), before: "really? "), .replace(delete: 2, insert: "! "))
+    }
+
+    func testSlowSecondUpIsAnotherQuestionMark() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        _ = p.up(at: t, before: "what")
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(1.5), before: "what?"), .type("?"))
+    }
+
+    func testOnlyReplacesAQuestionMarkStillThere() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        _ = p.up(at: t, before: "what")
+        // The "?" was deleted in between
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(0.3), before: "what"), .type("?"))
+        p.reset()
+        XCTAssertEqual(p.up(at: t.addingTimeInterval(0.5), before: "what?"), .type("?"))
+    }
+
+    func testGestureLettersHaveNoSpaceBar() {
+        let rows = Layouts.gestureLetters()
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertFalse(rows.joined().contains { $0.action == .space })
+        XCTAssertEqual(rows[1].first?.action, .layer)
+        XCTAssertEqual(rows[1].last?.action, .enter)
+        XCTAssertEqual(rows[1].compactMap { $0.char }.joined(), "asdfghjkl")
+    }
+}
