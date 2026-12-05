@@ -85,7 +85,8 @@ public enum Layouts {
         return [
             r[0],
             r[1],
-            letterRow("zxcvbnm", "%-+=/;:"),
+            // No stroke types a comma, so a flick up on M does (in place of the colon)
+            letterRow("zxcvbnm", "%-+=/;,"),
             [KeyDef(action: .shift), KeyDef(action: .layer, label: "123", layer: .numbers),
              KeyDef(action: .enter), KeyDef(action: .backspace)],
         ]
