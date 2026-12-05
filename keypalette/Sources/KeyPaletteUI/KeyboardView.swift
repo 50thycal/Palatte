@@ -944,7 +944,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     // MARK: Gestures layout
 
-    /// A long stroke across the letters: down space, left period, right comma, up "?"
+    /// A long stroke across the letters: down space, right period, left delete, up "?"
     /// (up twice quickly: "!").
     private func stroke(_ s: Stroke) {
         guard let host else { return }
@@ -952,8 +952,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         switch s {
         case .down:
             space()
-        case .left, .right:
-            typeCharacter(s.text)
+        case .right:
+            typeCharacter(".")
+        case .left:
+            backspace()
         case .up:
             switch punctuationStrokes.up(at: Date(), before: host.contextBefore) {
             case .type(let q):

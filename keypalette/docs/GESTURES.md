@@ -6,8 +6,8 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 | Stroke (longer than about a key, from any letter) | Types |
 |---|---|
 | Down | space |
-| Left | . |
-| Right | , |
+| Right | . |
+| Left | delete (one character) |
 | Up | ? |
 | Up twice quickly (within 0.7 s) | ! (the ? becomes !) |
 
