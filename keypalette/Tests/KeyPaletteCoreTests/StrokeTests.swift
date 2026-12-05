@@ -65,5 +65,6 @@ final class StrokeTests: XCTestCase {
         XCTAssertEqual(rows[0...2].map { $0.compactMap { $0.char }.joined() }, ["qwertyuiop", "asdfghjkl", "zxcvbnm"])
         XCTAssertTrue(rows[0...2].joined().allSatisfy { $0.action == nil })
         XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .enter, .backspace])
+        XCTAssertEqual(rows[2].last?.alt, ",", "flick up on M types a comma")
     }
 }

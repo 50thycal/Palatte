@@ -8,6 +8,7 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 | Down | space |
 | Right | . |
 | Left | delete (one character) |
+| (Short flick up on M) | , |
 | Up | ? |
 | Up twice quickly (within 0.7 s) | ! (the ? becomes !) |
 
