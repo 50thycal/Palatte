@@ -73,6 +73,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         super.viewDidLoad()
         let profiles = loadProfiles()
         let brain = Brain(words: Self.loadWords(), lexicon: Self.loadLexicon(), profile: profiles.first ?? .plain)
+        // Builds without the App Group kept learned words in the keyboard's own settings
+        if ProfileStore.sharedContainer != nil { store.takeLearnedWords(from: .standard) }
         brain.engine.learned = Set(store.learnedWords())
         brain.engine.history = historyStore.load()
 
@@ -81,7 +83,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         kb.host = self
         // The feedback button's notes, where the app can list and export them
-        kb.onFeedback = { note in FeedbackStore.shared().add(note) }
+        // Without the App Group (or its write access) a note is kept here, and moved to the
+        // shared store the next time the keyboard opens and can write there.
+        kb.onFeedback = { note in
+            if let shared = FeedbackStore.shared(), shared.add(note) { return true }
+            FeedbackStore.local().add(note)
+            return false
+        }
         kb.onProfileChanged = { [weak self] p in
             self?.store.activeProfileID = p.id
             self?.updateHeight()
@@ -104,6 +112,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         keyboard?.keyMorph = store.keyMorph
         keyboard?.learnsTyping = store.learnTyping
         updateTypingLog()
+        reportStatus()
+        moveStrandedNotes()
         if let h = keyboard?.brain.engine.history, let resetAt = store.typingHistoryResetAt, resetAt > h.data.created {
             h.reset()
             historyStore.delete()
@@ -147,12 +157,41 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         }
     }
 
+    private var logSaveFailed = false
+
     private func saveTypingLog() {
         guard let log = keyboard?.typingLog, log.unsaved > 0 else { return }
         let json = log.json()
         log.markSaved()
         let store = logStore
-        DispatchQueue.global(qos: .utility).async { store.save(json) }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let ok = store.save(json)
+            DispatchQueue.main.async {
+                guard let self, ok == self.logSaveFailed else { return }
+                // Say so once when saving starts failing (and again if it recovers and fails)
+                self.logSaveFailed = !ok
+                if !ok { self.keyboard?.showNotice("Typing log can't save: see the Key Palette app") }
+                self.reportStatus()
+            }
+        }
+    }
+
+    /// Tell the app the keyboard is connected, and how it's doing (Setup shows it).
+    private func reportStatus() {
+        store.keyboardStatus = ProfileStore.KeyboardStatus(fullAccess: hasFullAccess, logSaveFailed: logSaveFailed)
+    }
+
+    /// Notes saved while the keyboard couldn't write to the shared store go there now.
+    private func moveStrandedNotes() {
+        guard let shared = FeedbackStore.shared() else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let moved = FeedbackStore.local().moveAll(to: shared)
+            if moved > 0 {
+                DispatchQueue.main.async { [weak self] in
+                    self?.keyboard?.showNotice(moved == 1 ? "1 feedback note sent to the app" : "\(moved) feedback notes sent to the app")
+                }
+            }
+        }
     }
 
     /// Snapshot on the main thread, write in the background.
