@@ -25,8 +25,11 @@ public enum Stroke: String, Sendable, CaseIterable {
     }
 
     /// How far a finger must travel for a stroke, given the key's width in points.
+    /// Far on purpose (about two and a half keys): a flick up for a key's symbol or down for
+    /// a capital often runs well past the key, and must stay a flick. Only a deliberate
+    /// long swipe is space, punctuation or delete.
     public static func threshold(keyWidth: Double) -> Double {
-        max(44, keyWidth * 1.25)
+        max(90, keyWidth * 2.5)
     }
 
     /// The stroke for a finger that moved (dx, dy) points (y grows downward), or nil when

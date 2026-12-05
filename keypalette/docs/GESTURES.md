@@ -13,8 +13,9 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 | Up twice quickly (within 0.7 s) | ! (the ? becomes !) |
 
 - **Short flicks keep their meaning.** Up types the key's symbol and down types the
-  capital. A stroke needs at least 44 pt, or 1.25 key widths on wide keys
-  (`Stroke.threshold`), so a sloppy fast tap stays a tap.
+  capital, even when the flick runs well past the key. A stroke needs a deliberate
+  long swipe: at least 90 pt, or 2.5 key widths on wide keys (`Stroke.threshold`).
+  The owner found 44 pt (about one key) too easy to reach by accident.
 - **The letter rows hold only letters.** Shift, 123, return and delete share a short row
   below them, 0.55 of a letter row's height (`Layouts.gestureActionRowScale`). That makes
   the letter rows about 13% taller than the classic layout. Z–M are 20% wider than the
