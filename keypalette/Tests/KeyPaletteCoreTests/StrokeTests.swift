@@ -15,8 +15,8 @@ final class StrokeTests: XCTestCase {
         XCTAssertEqual(Stroke.classify(dx: 70, dy: -20, keyWidth: 36), .right)
         XCTAssertEqual(Stroke.classify(dx: 10, dy: -60, keyWidth: 36), .up)
         XCTAssertEqual(Stroke.down.text, " ")
-        XCTAssertEqual(Stroke.left.text, ".")
-        XCTAssertEqual(Stroke.right.text, ",")
+        XCTAssertEqual(Stroke.right.text, ".")
+        XCTAssertNil(Stroke.left.text, "left deletes")
     }
 
     func testThresholdGrowsWithBigKeys() {

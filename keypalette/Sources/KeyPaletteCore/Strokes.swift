@@ -4,8 +4,8 @@ import Foundation
 /// letter keys types space or punctuation instead of a letter.
 ///
 /// - down: space
-/// - left: period
-/// - right: comma
+/// - right: period
+/// - left: delete (one character, like the delete key)
 /// - up: question mark; up twice quickly: exclamation mark (the "?" becomes "!")
 ///
 /// A stroke has to be long (more than about a key) so a sloppy fast tap stays a tap;
@@ -13,12 +13,13 @@ import Foundation
 public enum Stroke: String, Sendable, CaseIterable {
     case up, down, left, right
 
-    /// What a stroke types (up's second stroke is handled by `PunctuationStrokes`).
-    public var text: String {
+    /// What a stroke types, or nil for left, which deletes (up's second stroke is
+    /// handled by `PunctuationStrokes`).
+    public var text: String? {
         switch self {
         case .down: return " "
-        case .left: return "."
-        case .right: return ","
+        case .right: return "."
+        case .left: return nil
         case .up: return "?"
         }
     }
