@@ -36,7 +36,10 @@ final class BundledProfileTests: XCTestCase {
 
     func testTheGamesWordsAreKnownAndNeverCorrected() {
         let b = brain
-        for w in ["railgun", "frigate", "grapnel", "saltgate", "kesh", "dreadnought", "scattergun", "aegis"] {
+        // The last four came into the game's data after the first export
+        // (Supply Tanker, Armor Piercing, Heavy Shells, the Sharra Bridge's span).
+        for w in ["railgun", "frigate", "grapnel", "saltgate", "kesh", "dreadnought", "scattergun", "aegis",
+                  "tanker", "piercing", "shells", "span"] {
             XCTAssertTrue(b.engine.isKnown(w), w)
             XCTAssertNil(b.engine.correct(w), w)
         }
