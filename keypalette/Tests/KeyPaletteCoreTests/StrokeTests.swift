@@ -11,11 +11,13 @@ final class StrokeTests: XCTestCase {
         XCTAssertNil(Stroke.classify(dx: 0, dy: -70, keyWidth: 36))
         XCTAssertNil(Stroke.classify(dx: 4, dy: 75, keyWidth: 36))
         XCTAssertNil(Stroke.classify(dx: 70, dy: 0, keyWidth: 36))
+        XCTAssertNil(Stroke.classify(dx: -20, dy: 3, keyWidth: 36), "a small sideways drift is still a tap")
     }
 
     func testLongStrokes() {
         XCTAssertEqual(Stroke.classify(dx: 5, dy: 120, keyWidth: 36), .down)
-        XCTAssertEqual(Stroke.classify(dx: -110, dy: 10, keyWidth: 36), .left)
+        XCTAssertEqual(Stroke.classify(dx: -110, dy: 10, keyWidth: 36), .wordLeft, "a long swipe left deletes the word")
+        XCTAssertEqual(Stroke.classify(dx: -50, dy: 5, keyWidth: 36), .left, "a short swipe left deletes a letter")
         XCTAssertEqual(Stroke.classify(dx: 110, dy: -20, keyWidth: 36), .right)
         XCTAssertEqual(Stroke.classify(dx: 10, dy: -100, keyWidth: 36), .up)
         XCTAssertEqual(Stroke.down.text, " ")
@@ -61,14 +63,29 @@ final class StrokeTests: XCTestCase {
         XCTAssertEqual(p.up(at: t.addingTimeInterval(0.5), before: "what?"), .type("?"))
     }
 
+    func testScrollingBarGetsMoreSuggestions() {
+        let s = TypingSession(engine: Fixtures.engine())
+        XCTAssertLessThanOrEqual(s.suggestions(before: "I want to ").count, 3)
+        let next = s.suggestions(before: "I want to ", limit: 8)
+        XCTAssertGreaterThan(next.count, 3)
+        XCTAssertLessThanOrEqual(next.count, 8)
+        XCTAssertEqual(next.first?.primary, true, "most likely first in a scrolling bar")
+        let typing = s.suggestions(before: "I want to th", limit: 8)
+        XCTAssertGreaterThan(typing.count, 3)
+        XCTAssertEqual(typing.first?.value, "th", "the typed letters first")
+    }
+
     func testGestureLettersHaveNoSpaceBar() {
         let rows = Layouts.gestureLetters()
         XCTAssertEqual(rows.count, 4)
         XCTAssertFalse(rows.joined().contains { $0.action == .space })
         // The letter rows hold only letters; the actions share the short row below
         XCTAssertEqual(rows[0...2].map { $0.compactMap { $0.char }.joined() }, ["qwertyuiop", "asdfghjkl", "zxcvbnm"])
-        XCTAssertTrue(rows[0...2].joined().allSatisfy { $0.action == nil })
-        XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .enter, .backspace])
+        // Delete is the tall key at the right edge, ending the A-L row
+        XCTAssertEqual(rows[1].last?.action, .backspace)
+        XCTAssertEqual(rows.joined().filter { $0.action == .backspace }.count, 1)
+        XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .enter])
+        XCTAssertEqual(rows[3].last?.width, 2, "a wide return at the bottom right")
         XCTAssertEqual(rows[2].last?.alt, ",", "flick up on M types a comma")
     }
 }

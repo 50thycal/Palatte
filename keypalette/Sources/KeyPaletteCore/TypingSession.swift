@@ -305,10 +305,11 @@ public final class TypingSession {
 
     // MARK: Suggestions
 
-    /// Up to three suggestions for the bar: the primary one in the middle, and the emoji
-    /// for the word (if it has one) in the last slot.
-    public func suggestions(before: String) -> [Suggestion] {
-        var list = wordSuggestions(before: before)
+    /// Suggestions for the bar. With the default three: the primary one in the middle, and
+    /// the emoji for the word (if it has one) in the last slot. With more (a bar that
+    /// scrolls): the typed word and the primary first, then the rest, and the emoji added.
+    public func suggestions(before: String, limit: Int = 3) -> [Suggestion] {
+        var list = wordSuggestions(before: before, limit: max(3, limit))
         // Not while a shortcut's expansion is on offer
         guard let emoji, !list.contains(where: { $0.kind == .shortcut }) else { return list }
         let partial = TextHelpers.trailingWord(before)
@@ -316,11 +317,12 @@ public final class TypingSession {
         let word = partial.isEmpty ? (before.last == " " ? TextHelpers.trailingWord(String(before.dropLast())) : "") : partial
         guard let e = emoji.emoji(for: word) else { return list }
         let s = Suggestion(label: e, value: e, kind: .emoji)
-        if list.count >= 3 { list[2] = s } else { list.append(s) }
-        return list
+        if limit > 3 { list.insert(s, at: min(2, list.count)) }
+        else if list.count >= 3 { list[2] = s } else { list.append(s) }
+        return Array(list.prefix(max(3, limit)))
     }
 
-    private func wordSuggestions(before: String) -> [Suggestion] {
+    private func wordSuggestions(before: String, limit: Int) -> [Suggestion] {
         let partial = TextHelpers.trailingWord(before)
         let head = String(before.dropLast(partial.count))
         let context = TextHelpers.endsSentence(head) ? [] : TextHelpers.contextWords(head)
@@ -338,7 +340,7 @@ public final class TypingSession {
         }
 
         if !partial.isEmpty {
-            let comps = engine.complete(prefix: partial, context: context, k: 4)
+            let comps = engine.complete(prefix: partial, context: context, k: limit + 1)
             let counts = engine.contextCounts(for: context)
             let corr = autocorrect ? engine.correct(partial, sentenceStart: sentenceStart, contextCounts: counts,
                                                     touches: trace(for: partial)) : nil
@@ -350,16 +352,20 @@ public final class TypingSession {
             if let corr {
                 return [Suggestion(label: "“\(partial)”", value: partial, kind: .literal),
                         Suggestion(label: corr, value: corr, kind: .word, primary: true)]
-                    + rest.prefix(1).map { Suggestion(label: $0, value: $0, kind: .word) }
+                    + rest.prefix(limit - 2).map { Suggestion(label: $0, value: $0, kind: .word) }
             }
             let exact = engine.isKnown(partial)
             return [Suggestion(label: exact ? partial : "“\(partial)”", value: partial, kind: .literal)]
-                + rest.prefix(2).enumerated().map { Suggestion(label: $1, value: $1, kind: .word, primary: $0 == 0) }
+                + rest.prefix(limit - 1).enumerated().map { Suggestion(label: $1, value: $1, kind: .word, primary: $0 == 0) }
         }
 
         pending = nil
-        let words = engine.nextWords(context: context, k: 3, sentenceStart: sentenceStart)
+        let words = engine.nextWords(context: context, k: limit, sentenceStart: sentenceStart)
             .map { sentenceStart ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+        if limit > 3 {
+            // A scrolling bar: most likely first
+            return words.enumerated().map { Suggestion(label: $1, value: $1, kind: .word, primary: $0 == 0) }
+        }
         // The most likely word goes in the middle, where the eye lands first
         var slots: [Suggestion] = []
         if words.count > 1 { slots.append(Suggestion(label: words[1], value: words[1], kind: .word)) }

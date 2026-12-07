@@ -5,13 +5,15 @@ import Foundation
 ///
 /// - down: space
 /// - right: period
-/// - left: delete (one character, like the delete key)
+/// - left, short (about a key): delete one character; left, long: delete the word
 /// - up: question mark; up twice quickly: exclamation mark (the "?" becomes "!")
 ///
 /// A stroke has to be long (more than about a key) so a sloppy fast tap stays a tap;
 /// a short flick on one key keeps its own meaning (up: the key's symbol, down: capital).
 public enum Stroke: String, Sendable, CaseIterable {
     case up, down, left, right
+    /// A long swipe left: delete the word before the caret.
+    case wordLeft
 
     /// What a stroke types, or nil for left, which deletes (up's second stroke is
     /// handled by `PunctuationStrokes`).
@@ -19,9 +21,14 @@ public enum Stroke: String, Sendable, CaseIterable {
         switch self {
         case .down: return " "
         case .right: return "."
-        case .left: return nil
+        case .left, .wordLeft: return nil
         case .up: return "?"
         }
+    }
+
+    /// A short swipe left (one character) needs only about a key: no flick goes left.
+    public static func shortThreshold(keyWidth: Double) -> Double {
+        max(36, keyWidth)
     }
 
     /// How far a finger must travel for a stroke, given the key's width in points.
@@ -35,7 +42,12 @@ public enum Stroke: String, Sendable, CaseIterable {
     /// The stroke for a finger that moved (dx, dy) points (y grows downward), or nil when
     /// it hasn't gone far enough. The longer axis decides; a diagonal near 45° still picks one.
     public static func classify(dx: Double, dy: Double, keyWidth: Double) -> Stroke? {
-        guard (dx * dx + dy * dy).squareRoot() >= threshold(keyWidth: keyWidth) else { return nil }
+        let distance = (dx * dx + dy * dy).squareRoot()
+        if dx < 0, abs(dx) > abs(dy) {
+            if distance >= threshold(keyWidth: keyWidth) { return .wordLeft }
+            return distance >= shortThreshold(keyWidth: keyWidth) ? .left : nil
+        }
+        guard distance >= threshold(keyWidth: keyWidth) else { return nil }
         if abs(dy) >= abs(dx) { return dy > 0 ? .down : .up }
         return dx > 0 ? .right : .left
     }

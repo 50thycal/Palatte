@@ -7,7 +7,8 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 |---|---|
 | Down | space |
 | Right | . |
-| Left | delete (one character) |
+| Left, short (about a key) | delete a letter |
+| Left, long (about 2½ keys) | delete the word |
 | (Short flick up on M) | , |
 | Up | ? |
 | Up twice quickly (within 0.7 s) | ! (the ? becomes !) |
@@ -30,3 +31,16 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 
 Code: `Stroke` and `PunctuationStrokes` (core, tested in `StrokeTests`),
 `Layouts.gestureLetters()`, `KeyView.onStroke`, and `KeyboardView.stroke(_:)`.
+
+## Layout v3 (the owner's changes after a week)
+
+```
+ Q W E R T Y U I O P
+  A S D F G H J K L  ┃⌫┃   ← delete: a tall, narrow key at the right edge
+   Z X C V B N M     ┃ ┃
+ [⇧] [123] [   return  ]   ← return wide at the bottom right
+```
+
+- **The bar on the letters is all suggestions**, and it scrolls sideways (up to 8). The
+  profile chip, select (⌶) and feedback buttons are on the **123** layer's bar. 😀 is on
+  that layer's bottom row. Holding the chip still switches to the classic space bar.
