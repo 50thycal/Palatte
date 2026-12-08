@@ -6,6 +6,7 @@ The owner's idea: drop the bottom row and give its height to the three letter ro
 | Stroke (longer than about a key, from any letter) | Types |
 |---|---|
 | Down | space |
+| Down twice quickly (within 0.7 s) | return (the space becomes a new line, or Send/Search/Go) |
 | Right | . |
 | Left, short (about a key) | delete a letter |
 | Left, long (about 2½ keys) | delete the word |
@@ -44,3 +45,16 @@ Code: `Stroke` and `PunctuationStrokes` (core, tested in `StrokeTests`),
 - **The bar on the letters is all suggestions**, and it scrolls sideways (up to 8). The
   profile chip, select (⌶) and feedback buttons are on the **123** layer's bar. 😀 is on
   that layer's bottom row. Holding the chip still switches to the classic space bar.
+
+## Layout v4
+
+Return is gone from the letters: swipe down twice quickly. Delete takes its place, wide
+at the bottom right. The A–L and Z–M rows are letters only again.
+
+```
+ Q W E R T Y U I O P
+  A S D F G H J K L
+   Z X C V B N M
+ [⇧] [123] [  ⌫  ]
+```
+The 123 layer keeps its return key.

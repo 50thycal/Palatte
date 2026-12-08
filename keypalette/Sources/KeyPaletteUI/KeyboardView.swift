@@ -443,24 +443,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         let gestures = usesGestureLayout && rowViews.count == 4
         let actionScale = CGFloat(Layouts.gestureActionRowScale)
         let letterH = gestures ? 4 * m.rowH / (3 + actionScale) : m.rowH
-        let deleteW = gestures ? floor(width * 0.09) : 0
         for (r, views) in rowViews.enumerated() {
             let rowH = gestures && r == 3 ? letterH * actionScale : letterH
-            if gestures && (r == 1 || r == 2) {
-                // A-L and Z-M stop short of the delete column; A-L keeps its half-key
-                // offset, Z-M its wider keys
-                var letters = views, defs = rowDefs[r]
-                if r == 1, let del = letters.popLast() {
-                    defs.removeLast()
-                    del.frame = CGRect(x: left + width - deleteW, y: y, width: deleteW, height: 2 * letterH + m.gap)
-                }
-                let inset: CGFloat = r == 1 ? width * 0.05 : width * 0.08
-                let span = width - deleteW - (m.gap - 2) - inset - (r == 2 ? width * 0.02 : 0)
-                layoutRow(letters, widths: defs.map { $0.width }, y: y, height: rowH, left: left + inset, width: span, gap: m.gap - 2)
-            } else {
-                let inset: CGFloat = currentLayer == .letters && r == 1 ? width * 0.05 : 0
-                layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
-            }
+            var inset: CGFloat = currentLayer == .letters && r == 1 ? width * 0.05 : 0
+            // Z-M alone on its row: a little wider than the other letters, close to their
+            // usual reach
+            if gestures && r == 2 { inset = width * 0.08 }
+            layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
             y += rowH + m.gap
         }
         morph.setKeys(letterViews.map { c, v in
@@ -975,14 +964,23 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     // MARK: Gestures layout
 
-    /// A long stroke across the letters: down space, right period, up "?" (up twice
-    /// quickly: "!"). Left: a short swipe deletes a letter, a long one the word.
+    /// A long stroke across the letters: down space (down twice quickly: return), right
+    /// period, up "?" (up twice quickly: "!"). Left: a short swipe deletes a letter, a
+    /// long one the word.
     private func stroke(_ s: Stroke) {
         guard let host else { return }
         UIDevice.current.playInputClick()
         switch s {
         case .down:
-            space()
+            switch punctuationStrokes.down(at: Date(), before: host.contextBefore) {
+            case .space:
+                space()
+            case .returnReplacingSpace:
+                // The second of two quick downs: the space becomes what return does
+                host.perform(Edit(delete: 1))
+                brain.session.noteExternalInsert()
+                returnKey()
+            }
         case .right:
             typeCharacter(".")
         case .left:

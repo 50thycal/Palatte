@@ -77,19 +77,19 @@ public enum Layouts {
         return r
     }
 
-    /// The letters without a space bar ("Gestures": strokes type space and punctuation,
-    /// see `Stroke`). Delete is a tall, narrow key at the right edge, beside the A-L and
-    /// Z-M rows (it ends row 1; the view stretches it over row 2 too). Shift, 123 and a
-    /// wide return share a short row below (`gestureActionRowScale` of a letter row).
+    /// The letters without a space bar ("Gestures": strokes type space, punctuation and
+    /// return, see `Stroke`). The three letter rows hold only letters; shift, 123 and a
+    /// wide delete share a short row below (`gestureActionRowScale` of a letter row).
+    /// There is no return key: swipe down twice quickly.
     public static func gestureLetters() -> [[KeyDef]] {
         let r = rows(.letters)
         return [
             r[0],
-            r[1] + [KeyDef(action: .backspace)],
+            r[1],
             // No stroke types a comma, so a flick up on M does (in place of the colon)
             letterRow("zxcvbnm", "%-+=/;,"),
             [KeyDef(action: .shift), KeyDef(action: .layer, label: "123", layer: .numbers),
-             KeyDef(action: .enter, width: 2)],
+             KeyDef(action: .backspace, width: 2)],
         ]
     }
 
