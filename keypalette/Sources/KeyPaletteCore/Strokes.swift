@@ -3,7 +3,7 @@ import Foundation
 /// Gesture typing without a space bar (the "Gestures" layout): a long stroke across the
 /// letter keys types space or punctuation instead of a letter.
 ///
-/// - down: space
+/// - down: space; down twice quickly: return (the space becomes the return)
 /// - right: period
 /// - left, short (about a key): delete one character; left, long: delete the word
 /// - up: question mark; up twice quickly: exclamation mark (the "?" becomes "!")
@@ -80,5 +80,24 @@ public struct PunctuationStrokes: Sendable {
     }
 
     /// Anything else typed: a later up stroke starts afresh.
-    public mutating func reset() { lastQuestion = nil }
+    public mutating func reset() { lastQuestion = nil; lastSpace = nil }
+
+    private var lastSpace: Date?
+
+    public enum DownResult: Equatable, Sendable {
+        /// Type a space.
+        case space
+        /// Delete the space just typed and do what return does (new line, send, search…).
+        case returnReplacingSpace
+    }
+
+    /// A down stroke at `now`; `before` is the text before the caret.
+    public mutating func down(at now: Date, before: String) -> DownResult {
+        if let last = lastSpace, now.timeIntervalSince(last) <= Self.doubleWindow, before.hasSuffix(" ") {
+            lastSpace = nil
+            return .returnReplacingSpace
+        }
+        lastSpace = now
+        return .space
+    }
 }

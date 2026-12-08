@@ -75,17 +75,35 @@ final class StrokeTests: XCTestCase {
         XCTAssertEqual(typing.first?.value, "th", "the typed letters first")
     }
 
+    func testDownTwiceQuicklyIsReturn() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        XCTAssertEqual(p.down(at: t, before: "see you"), .space)
+        XCTAssertEqual(p.down(at: t.addingTimeInterval(0.4), before: "see you "), .returnReplacingSpace)
+        // A third starts over
+        XCTAssertEqual(p.down(at: t.addingTimeInterval(0.6), before: "see you\n"), .space)
+    }
+
+    func testSlowOrGoneSpaceIsJustAnotherSpace() {
+        var p = PunctuationStrokes()
+        let t = Date(timeIntervalSince1970: 1000)
+        _ = p.down(at: t, before: "hi")
+        XCTAssertEqual(p.down(at: t.addingTimeInterval(1.2), before: "hi "), .space, "too slow")
+        _ = p.down(at: t.addingTimeInterval(2), before: "hi")
+        XCTAssertEqual(p.down(at: t.addingTimeInterval(2.3), before: "hi"), .space, "the space was deleted in between")
+    }
+
     func testGestureLettersHaveNoSpaceBar() {
         let rows = Layouts.gestureLetters()
         XCTAssertEqual(rows.count, 4)
         XCTAssertFalse(rows.joined().contains { $0.action == .space })
         // The letter rows hold only letters; the actions share the short row below
         XCTAssertEqual(rows[0...2].map { $0.compactMap { $0.char }.joined() }, ["qwertyuiop", "asdfghjkl", "zxcvbnm"])
-        // Delete is the tall key at the right edge, ending the A-L row
-        XCTAssertEqual(rows[1].last?.action, .backspace)
-        XCTAssertEqual(rows.joined().filter { $0.action == .backspace }.count, 1)
-        XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .enter])
-        XCTAssertEqual(rows[3].last?.width, 2, "a wide return at the bottom right")
+        XCTAssertTrue(rows[0...2].joined().allSatisfy { $0.action == nil })
+        // Delete is wide at the bottom right; no return key (swipe down twice)
+        XCTAssertEqual(rows[3].map { $0.action }, [.shift, .layer, .backspace])
+        XCTAssertEqual(rows[3].last?.width, 2)
+        XCTAssertFalse(rows.joined().contains { $0.action == .enter })
         XCTAssertEqual(rows[2].last?.alt, ",", "flick up on M types a comma")
     }
 }
