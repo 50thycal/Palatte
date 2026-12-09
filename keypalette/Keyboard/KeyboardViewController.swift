@@ -78,6 +78,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
 
         let kb = KeyboardView(brain: brain, profiles: profiles, activeProfileID: store.activeProfileID)
         kb.keyMorph = store.keyMorph
+        // Changed with the keyboard's own button (on the 123 layer's bar)
+        kb.onKeyMorphChanged = { [weak self] s in self?.store.keyMorph = s }
         kb.emojiIndex = Bundle.main.url(forResource: "emoji-en", withExtension: "tsv", subdirectory: "Data").flatMap(EmojiIndex.load)
         kb.host = self
         // The feedback button's notes, where the app can list and export them

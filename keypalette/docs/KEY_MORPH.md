@@ -270,3 +270,19 @@ no Full Access and no network.
 - [Sivek & Riley, Spatial model personalization in Gboard (arXiv 2209.11311)](https://arxiv.org/pdf/2209.11311)
 - [The Machine Intelligence Behind Gboard (Google Research)](https://research.google/blog/the-machine-intelligence-behind-gboard/)
 - [Al Faraj et al., BigKey (Springer)](https://link.springer.com/doi/10.1007/978-3-642-02580-8_1)
+
+## Strong by default, Max, and aim (Dec 2026)
+
+The owner kept hitting the key beside the one aimed at (J or U for I).
+
+- **Default is now Strong.** The new **Max** level lets a likely key reach 0.40 × 0.30 of
+  a key into a neighbour, with an anchor of 0.5 and a strength of 1.3.
+- **Aim shift:** a touch on the letters is moved up by `aimShift` of a key's height
+  (Off 0, Gentle 0.06, Strong 0.10, Max 0.14) before the key is decided. Fingers land
+  below where the eye aims. It applies only among letters, never onto an action key. The
+  typing log still records where the finger really landed.
+- **On the keyboard:** a target button in the 123 layer's bar cycles Off → Gentle →
+  Strong → Max. It's stored by the keyboard, so it works even without the App Group.
+
+Personal aim offsets per key, from the typing log, are the next step (`TouchOffsets`
+already exists in `resolve`).

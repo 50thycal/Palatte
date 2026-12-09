@@ -2,15 +2,36 @@ import Foundation
 
 /// The "Adaptive keys" setting: Off / Gentle / Strong (see docs/KEY_MORPH.md).
 public enum KeyMorphSetting: String, CaseIterable, Codable, Sendable {
-    case off, gentle, strong
+    case off, gentle, strong, max
 
-    public static let `default` = KeyMorphSetting.gentle
+    /// Strong by default: the owner, a fast typist, kept hitting the key beside the one
+    /// aimed at with Gentle.
+    public static let `default` = KeyMorphSetting.strong
 
     public var title: String {
         switch self {
         case .off: return "Off"
         case .gentle: return "Gentle"
         case .strong: return "Strong"
+        case .max: return "Max"
+        }
+    }
+
+    /// The next setting, for a button that cycles through them.
+    public var next: KeyMorphSetting {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+
+    /// Fingers land below where the eye aims (the pad of the finger, not its tip, meets
+    /// the glass), so a touch on a letter is moved up by this much of a key's height
+    /// before deciding which key it is. Off leaves touches exactly where they land.
+    public var aimShift: Double {
+        switch self {
+        case .off: return 0
+        case .gentle: return 0.06
+        case .strong: return 0.10
+        case .max: return 0.14
         }
     }
 
@@ -22,6 +43,13 @@ public enum KeyMorphSetting: String, CaseIterable, Codable, Sendable {
         case .strong:
             p.maxReachX = 0.30
             p.maxReachY = 0.20
+        case .max:
+            // Keys can take up to about 40% of the way into a neighbour when the next
+            // letter is likely, and a smaller middle of each key is always that key
+            p.maxReachX = 0.40
+            p.maxReachY = 0.30
+            p.anchorFraction = 0.5
+            p.strength = 1.3
         }
         return p
     }

@@ -80,7 +80,12 @@ final class KeyMorphControllerTests: XCTestCase {
     func testStrongReachesFurther() {
         XCTAssertGreaterThan(KeyMorphSetting.strong.parameters.maxReachX, KeyMorphSetting.gentle.parameters.maxReachX)
         XCTAssertFalse(KeyMorphSetting.off.parameters.enabled)
-        XCTAssertEqual(KeyMorphSetting.default, .gentle)
+        XCTAssertEqual(KeyMorphSetting.default, .strong)
+        XCTAssertGreaterThan(KeyMorphSetting.max.parameters.maxReachX, KeyMorphSetting.strong.parameters.maxReachX)
+        XCTAssertGreaterThan(KeyMorphSetting.max.aimShift, KeyMorphSetting.strong.aimShift)
+        XCTAssertEqual(KeyMorphSetting.off.aimShift, 0)
+        XCTAssertEqual(KeyMorphSetting.max.next, .off, "the button cycles round")
+        XCTAssertEqual(KeyMorphSetting.off.next, .gentle)
     }
 
     func testTheSettingIsStored() {
@@ -88,9 +93,9 @@ final class KeyMorphControllerTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kp-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = ProfileStore(directory: dir, defaults: defaults)
-        XCTAssertEqual(store.keyMorph, .gentle)
-        store.keyMorph = .strong
-        XCTAssertEqual(ProfileStore(directory: dir, defaults: defaults).keyMorph, .strong)
+        XCTAssertEqual(store.keyMorph, .strong)
+        store.keyMorph = .max
+        XCTAssertEqual(ProfileStore(directory: dir, defaults: defaults).keyMorph, .max)
     }
 }
 
