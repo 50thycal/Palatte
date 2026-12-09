@@ -44,6 +44,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// Letters without a space bar: only in plain text fields (web address and email
     /// fields keep their own bottom rows)
     private var usesGestureLayout: Bool { gestureSpace && currentLayer == .letters && field.kind == .text }
+    /// Cycles the adaptive keys setting (Off, Gentle, Strong, Max) from the keyboard itself
+    private let aimButton = UIButton(type: .system)
+    /// The person changed adaptive keys on the keyboard: the host stores it.
+    public var onKeyMorphChanged: ((KeyMorphSetting) -> Void)?
     /// Opens a feedback note (in the bar, beside select)
     private let feedbackButton = UIButton(type: .system)
     private var feedbackPanel: FeedbackPanelView?
@@ -77,7 +81,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// Where the finger landed on each letter key (from `hitTest`), for touch-aware autocorrect
     private var touchAt: [ObjectIdentifier: CGPoint] = [:]
     /// The key geometrically under the finger and its frame, for the typing log.
-    private var hitUnder: [ObjectIdentifier: (char: Character, frame: CGRect)] = [:]
+    private var hitUnder: [ObjectIdentifier: (char: Character, frame: CGRect, raw: CGPoint)] = [:]
 
     /// The opt-in typing log (`TypingLog`): every keystroke, where it landed, and what
     /// autocorrect did. Nil when off. Only recorded in language fields (never web addresses,
@@ -179,6 +183,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         feedbackButton.addTarget(self, action: #selector(tapFeedback), for: .touchUpInside)
         feedbackButton.isHidden = true
         bar.addSubview(feedbackButton)
+        aimButton.setImage(UIImage(systemName: "scope"), for: .normal)
+        aimButton.tintColor = Theme.text
+        aimButton.accessibilityLabel = "Adaptive keys"
+        aimButton.addTarget(self, action: #selector(tapAim), for: .touchUpInside)
+        bar.addSubview(aimButton)
         toast.font = .systemFont(ofSize: 14, weight: .semibold)
         toast.textAlignment = .center
         toast.textColor = .white
@@ -414,7 +423,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         chip.frame = CGRect(x: 0, y: 0, width: 40, height: m.barH)
         selectButton.frame = CGRect(x: 42, y: 0, width: 36, height: m.barH)
         feedbackButton.frame = CGRect(x: 78, y: 0, width: 34, height: m.barH)
-        let sx: CGFloat = !tools ? 0 : (feedbackButton.isHidden ? 82 : 114)
+        aimButton.isHidden = !tools
+        let ax: CGFloat = feedbackButton.isHidden ? 80 : 112
+        aimButton.frame = CGRect(x: ax, y: 0, width: 34, height: m.barH)
+        let sx: CGFloat = !tools ? 0 : ax + 38
         suggestionStrip.frame = CGRect(x: sx, y: 0, width: width - sx, height: m.barH)
         layoutSuggestions()
         toast.frame = CGRect(x: 82, y: 4, width: width - 86, height: m.barH - 8)
@@ -682,12 +694,24 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
         // Between two letter keys, the next-letter prior can move the boundary a little
         // (never the middle of a key, never into or out of an action key)
-        if let b = best, letterOf[ObjectIdentifier(b)] != nil {
+        if let raw = best, letterOf[ObjectIdentifier(raw)] != nil {
+            // Aim: fingers land a little below where the eye aims, so a touch on the letters
+            // counts as a little higher (only among letters, never onto an action key)
+            let original = point
+            let point = CGPoint(x: point.x, y: point.y - CGFloat(keyMorph.aimShift) * raw.frame.height)
+            var b = raw
+            var near = CGFloat.greatestFiniteMagnitude
+            for v in letterViews.values {
+                let f = v.frame
+                let dx = max(f.minX - point.x, 0, point.x - f.maxX)
+                let dy = max(f.minY - point.y, 0, point.y - f.maxY)
+                if dx * dx + dy * dy < near { near = dx * dx + dy * dy; b = v }
+            }
             var chosen = b
             if let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] { chosen = v }
             // Where the finger landed, so autocorrect can weigh a slip by its distance
             touchAt[ObjectIdentifier(chosen)] = point
-            if let c = letterOf[ObjectIdentifier(b)] { hitUnder[ObjectIdentifier(chosen)] = (c, b.frame) }
+            if let c = letterOf[ObjectIdentifier(raw)] { hitUnder[ObjectIdentifier(chosen)] = (c, raw.frame, original) }
             return chosen
         }
         return best ?? super.hitTest(point, with: event)
@@ -706,11 +730,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             let id = ObjectIdentifier(v)
             if let p = touchAt.removeValue(forKey: id) {
                 brain.session.noteTouch(x: Double(p.x), y: Double(p.y), keys: morph.keys)
-                let under = hitUnder.removeValue(forKey: id) ?? (c, v.frame)
+                let under = hitUnder.removeValue(forKey: id) ?? (c, v.frame, p)
                 let f = under.frame
+                // The log keeps where the finger really landed (before the aim shift), on
+                // the key geometrically under it
                 event.key = String(under.char)
-                event.dx = round3(Double((p.x - f.midX) / max(f.width, 1)))
-                event.dy = round3(Double((p.y - f.midY) / max(f.height, 1)))
+                event.dx = round3(Double((under.raw.x - f.midX) / max(f.width, 1)))
+                event.dy = round3(Double((under.raw.y - f.midY) / max(f.height, 1)))
                 event.keyW = round3(Double(f.width))
                 event.keyH = round3(Double(f.height))
             }
@@ -997,6 +1023,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 afterEdit()
             }
         }
+    }
+
+    @objc private func tapAim() {
+        UIDevice.current.playInputClick()
+        keyMorph = keyMorph.next
+        onKeyMorphChanged?(keyMorph)
+        showToast("Adaptive keys: \(keyMorph.title)")
     }
 
     @objc private func toggleGestureSpace(_ g: UILongPressGestureRecognizer) {
