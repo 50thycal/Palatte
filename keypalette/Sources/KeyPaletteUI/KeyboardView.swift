@@ -538,7 +538,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         let saved = onFeedback?(note) ?? false
         typingLog?.record(KeystrokeEvent(kind: .feedback, typed: text))
         closeFeedback()
-        showToast(saved ? "Feedback saved" : "Not saved: turn on Allow Full Access")
+        showToast(saved ? "Feedback saved" : "Kept on the keyboard: the app can't see it yet")
     }
 
     private func closeFeedback() {
@@ -553,6 +553,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     }
 
     /// A short confirmation over the bar.
+    /// A short message over the bar, for the host (a save that failed).
+    public func showNotice(_ text: String) { showToast(text) }
+
     private func showToast(_ text: String) {
         toast.text = "  \(text)  "
         bar.bringSubviewToFront(toast)

@@ -31,3 +31,45 @@ final class FeedbackTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 }
+
+final class FeedbackMoveTests: XCTestCase {
+    func testStrandedNotesMoveToTheSharedStoreOnce() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kp-mv-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let local = FeedbackStore(url: dir.appendingPathComponent("local/feedback.json"))
+        let shared = FeedbackStore(url: dir.appendingPathComponent("shared/feedback.json"))
+        var old = FeedbackNote(text: "already shared")
+        old.date = Date(timeIntervalSince1970: 1)
+        shared.add(old)
+        local.add(FeedbackNote(text: "stranded 1"))
+        local.add(FeedbackNote(text: "stranded 2"))
+        XCTAssertEqual(local.moveAll(to: shared), 2)
+        XCTAssertEqual(shared.load().map { $0.text }, ["already shared", "stranded 1", "stranded 2"])
+        XCTAssertTrue(local.load().isEmpty, "moved, not copied")
+        XCTAssertEqual(local.moveAll(to: shared), 0)
+    }
+
+    func testKeyboardStatusRoundTrips() {
+        let defaults = UserDefaults(suiteName: "kp-st-\(UUID().uuidString)")!
+        let ps = ProfileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("kp-st"), defaults: defaults)
+        XCTAssertNil(ps.keyboardStatus)
+        let s = ProfileStore.KeyboardStatus(seen: Date(timeIntervalSince1970: 100), fullAccess: true, logSaveFailed: false)
+        ps.keyboardStatus = s
+        XCTAssertEqual(ps.keyboardStatus, s)
+    }
+}
+
+final class LearnedWordsMoveTests: XCTestCase {
+    func testLearnedWordsMoveIntoTheSharedSettingsOnce() {
+        let shared = UserDefaults(suiteName: "kp-lw-s-\(UUID().uuidString)")!
+        let own = UserDefaults(suiteName: "kp-lw-o-\(UUID().uuidString)")!
+        let ps = ProfileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("kp-lw"), defaults: shared)
+        ps.addLearned("zandra")
+        own.set(["kalani", "zandra"], forKey: "learnedWords")
+        XCTAssertEqual(ps.takeLearnedWords(from: own), 2)
+        XCTAssertEqual(ps.learnedWords(), ["zandra", "kalani"])
+        XCTAssertNil(own.stringArray(forKey: "learnedWords"))
+        XCTAssertEqual(ps.takeLearnedWords(from: own), 0)
+        XCTAssertEqual(ps.takeLearnedWords(from: shared), 0, "never from itself")
+    }
+}

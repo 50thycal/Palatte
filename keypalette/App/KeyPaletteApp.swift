@@ -32,7 +32,11 @@ final class AppModel: ObservableObject {
     let typingLogStore = TypingLogStore.shared()
     /// Notes from the keyboard's feedback button
     @Published var feedbackNotes: [FeedbackNote] = []
-    let feedbackStore = FeedbackStore.shared()
+    let feedbackStore = FeedbackStore.shared() ?? FeedbackStore.local()
+    /// False when this build isn't signed with the App Group: the app and the keyboard
+    /// then can't see each other's settings, notes or log (Setup says so).
+    let hasSharedContainer = ProfileStore.sharedContainer != nil
+    @Published var keyboardStatus: ProfileStore.KeyboardStatus?
 
     let words: [String]
     let lexicon = Bundle.main.url(forResource: "lexicon-en", withExtension: "txt", subdirectory: "Data").flatMap(Lexicon.load)
@@ -63,6 +67,7 @@ final class AppModel: ObservableObject {
 
     func refreshFeedback() {
         feedbackNotes = feedbackStore.load()
+        keyboardStatus = store.keyboardStatus
     }
 
     func deleteFeedback() {
