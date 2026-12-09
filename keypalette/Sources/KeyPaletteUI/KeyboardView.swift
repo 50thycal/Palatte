@@ -31,6 +31,23 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     private let chip = UIButton(type: .system)
     /// Opens select mode (in the bar, beside the profile chip)
     private let selectButton = UIButton(type: .system)
+    /// The Gestures layout (no space bar: strokes type space . , ? !), or the classic space
+    /// bar. Kept in this process's own settings and switched by holding the profile chip,
+    /// so it works even when the app's settings can't reach the keyboard.
+    public var gestureSpace: Bool = UserDefaults.standard.object(forKey: "gestureSpace") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(gestureSpace, forKey: "gestureSpace")
+            rebuild()
+        }
+    }
+    private var punctuationStrokes = PunctuationStrokes()
+    /// Letters without a space bar: only in plain text fields (web address and email
+    /// fields keep their own bottom rows)
+    private var usesGestureLayout: Bool { gestureSpace && currentLayer == .letters && field.kind == .text }
+    /// Cycles the adaptive keys setting (Off, Gentle, Strong, Max) from the keyboard itself
+    private let aimButton = UIButton(type: .system)
+    /// The person changed adaptive keys on the keyboard: the host stores it.
+    public var onKeyMorphChanged: ((KeyMorphSetting) -> Void)?
     /// Opens a feedback note (in the bar, beside select)
     private let feedbackButton = UIButton(type: .system)
     private var feedbackPanel: FeedbackPanelView?
@@ -47,6 +64,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// A short confirmation over the bar ("Copied", "Deleted")
     private let toast = UILabel()
     private var suggestionButtons: [UIButton] = []
+    /// The suggestions scroll sideways: more of them than fit
+    private let suggestionStrip = UIScrollView()
+    /// How many suggestions the bar asks for
+    private static let suggestionLimit = 8
     private var suggestions: [Suggestion] = []
     private var hotkeyViews: [KeyView] = []
     private var rowViews: [[KeyView]] = []
@@ -60,7 +81,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
     /// Where the finger landed on each letter key (from `hitTest`), for touch-aware autocorrect
     private var touchAt: [ObjectIdentifier: CGPoint] = [:]
     /// The key geometrically under the finger and its frame, for the typing log.
-    private var hitUnder: [ObjectIdentifier: (char: Character, frame: CGRect)] = [:]
+    private var hitUnder: [ObjectIdentifier: (char: Character, frame: CGRect, raw: CGPoint)] = [:]
 
     /// The opt-in typing log (`TypingLog`): every keystroke, where it landed, and what
     /// autocorrect did. Nil when off. Only recorded in language fields (never web addresses,
@@ -146,6 +167,10 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         chip.titleLabel?.font = .systemFont(ofSize: 18)
         chip.addTarget(self, action: #selector(cycleProfile), for: .touchUpInside)
         chip.accessibilityLabel = "Profile"
+        // Hold the chip: switch between the Gestures layout and the space bar
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(toggleGestureSpace(_:)))
+        hold.minimumPressDuration = 0.5
+        chip.addGestureRecognizer(hold)
         bar.addSubview(chip)
         selectButton.setImage(UIImage(systemName: "text.cursor"), for: .normal)
         selectButton.tintColor = Theme.text
@@ -158,6 +183,11 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         feedbackButton.addTarget(self, action: #selector(tapFeedback), for: .touchUpInside)
         feedbackButton.isHidden = true
         bar.addSubview(feedbackButton)
+        aimButton.setImage(UIImage(systemName: "scope"), for: .normal)
+        aimButton.tintColor = Theme.text
+        aimButton.accessibilityLabel = "Adaptive keys"
+        aimButton.addTarget(self, action: #selector(tapAim), for: .touchUpInside)
+        bar.addSubview(aimButton)
         toast.font = .systemFont(ofSize: 14, weight: .semibold)
         toast.textAlignment = .center
         toast.textColor = .white
@@ -168,14 +198,17 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         toast.adjustsFontSizeToFitWidth = true
         toast.minimumScaleFactor = 0.7
         bar.addSubview(toast)
-        for i in 0..<3 {
+        suggestionStrip.showsHorizontalScrollIndicator = false
+        suggestionStrip.alwaysBounceHorizontal = false
+        bar.insertSubview(suggestionStrip, at: 0)
+        for i in 0..<Self.suggestionLimit {
             let b = UIButton(type: .system)
             b.titleLabel?.font = .systemFont(ofSize: 16)
             b.titleLabel?.lineBreakMode = .byTruncatingTail
             b.setTitleColor(Theme.text, for: .normal)
             b.tag = i
             b.addTarget(self, action: #selector(tapSuggestion(_:)), for: .touchUpInside)
-            bar.addSubview(b)
+            suggestionStrip.addSubview(b)
             suggestionButtons.append(b)
         }
         rebuild()
@@ -228,13 +261,15 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         emojiPanel?.removeFromSuperview()
         emojiPanel = nil
 
-        var defs = Layouts.rows(currentLayer, field: field.kind)
+        let gestures = usesGestureLayout
+        var defs = gestures ? Layouts.gestureLetters() : Layouts.rows(currentLayer, field: field.kind)
         let globe = host?.showsGlobeKey ?? true
         if globe {
             // iOS asks every keyboard to offer a way to switch to the next one
-            defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1)
+            if gestures { defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: 2) }
+            else { defs[3].insert(KeyDef(action: .globe, label: "🌐"), at: currentLayer == .pad ? 0 : 1) }
         }
-        if emojiIndex != nil, field.isLanguage, currentLayer != .pad {
+        if !gestures, emojiIndex != nil, field.isLanguage, currentLayer != .pad {
             // The emoji key sits after the layer key (and the globe), as on the system keyboard
             defs[3].insert(KeyDef(action: .emoji, label: "😀"), at: globe ? 2 : 1)
         }
@@ -311,6 +346,9 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // the keys are only redrawn when shift changes, so a captured capital would
             // keep typing capitals after shift went off.
             k.onTap = { [weak self] in self?.typeKey(ch) }
+            if usesGestureLayout, ch.count == 1, ch.first?.isLetter == true {
+                k.onStroke = { [weak self] s in self?.stroke(s) }
+            }
             if let alt = def.alt, letters || currentLayer == .pad { k.onAlt = { [weak self] in self?.typeCharacter(alt) } }
             if letters, ch.count == 1, ch.first?.isLetter == true {
                 // Swipe down types the opposite case of a tap: a capital, or a lowercase
@@ -376,14 +414,21 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         var y = m.top
 
         bar.frame = CGRect(x: left, y: y, width: width, height: m.barH)
+        // On the Gestures letters the bar is all suggestions: the profile chip, select and
+        // feedback live on the 123 layer's bar (and the emoji key on its bottom row)
+        let tools = !barIsSuggestionsOnly
+        chip.isHidden = !tools
+        selectButton.isHidden = !tools
+        feedbackButton.isHidden = !tools || onFeedback == nil
         chip.frame = CGRect(x: 0, y: 0, width: 40, height: m.barH)
         selectButton.frame = CGRect(x: 42, y: 0, width: 36, height: m.barH)
         feedbackButton.frame = CGRect(x: 78, y: 0, width: 34, height: m.barH)
-        let sx: CGFloat = feedbackButton.isHidden ? 82 : 114
-        let sw = (width - sx) / 3
-        for (i, b) in suggestionButtons.enumerated() {
-            b.frame = CGRect(x: sx + CGFloat(i) * sw, y: 0, width: sw, height: m.barH)
-        }
+        aimButton.isHidden = !tools
+        let ax: CGFloat = feedbackButton.isHidden ? 80 : 112
+        aimButton.frame = CGRect(x: ax, y: 0, width: 34, height: m.barH)
+        let sx: CGFloat = !tools ? 0 : ax + 38
+        suggestionStrip.frame = CGRect(x: sx, y: 0, width: width - sx, height: m.barH)
+        layoutSuggestions()
         toast.frame = CGRect(x: 82, y: 4, width: width - 86, height: m.barH - 8)
         if let panel = feedbackPanel {
             panel.frame = CGRect(x: 0, y: 2, width: width, height: m.barH - 4)
@@ -405,10 +450,19 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             // The emoji grid takes the key rows' place
             panel.frame = CGRect(x: left, y: y, width: width, height: 4 * m.rowH + 3 * m.gap)
         }
+        // The Gestures layout: three letter rows and a short action row in the height of
+        // four rows, so the letters are taller; delete is a tall key at the right edge
+        let gestures = usesGestureLayout && rowViews.count == 4
+        let actionScale = CGFloat(Layouts.gestureActionRowScale)
+        let letterH = gestures ? 4 * m.rowH / (3 + actionScale) : m.rowH
         for (r, views) in rowViews.enumerated() {
-            let inset = currentLayer == .letters && r == 1 ? width * 0.05 : 0
-            layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: m.rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
-            y += m.rowH + m.gap
+            let rowH = gestures && r == 3 ? letterH * actionScale : letterH
+            var inset: CGFloat = currentLayer == .letters && r == 1 ? width * 0.05 : 0
+            // Z-M alone on its row: a little wider than the other letters, close to their
+            // usual reach
+            if gestures && r == 2 { inset = width * 0.08 }
+            layoutRow(views, widths: rowDefs[r].map { $0.width }, y: y, height: rowH, left: left + inset, width: width - 2 * inset, gap: m.gap - 2)
+            y += rowH + m.gap
         }
         morph.setKeys(letterViews.map { c, v in
             let f = v.frame
@@ -643,12 +697,24 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
         }
         // Between two letter keys, the next-letter prior can move the boundary a little
         // (never the middle of a key, never into or out of an action key)
-        if let b = best, letterOf[ObjectIdentifier(b)] != nil {
+        if let raw = best, letterOf[ObjectIdentifier(raw)] != nil {
+            // Aim: fingers land a little below where the eye aims, so a touch on the letters
+            // counts as a little higher (only among letters, never onto an action key)
+            let original = point
+            let point = CGPoint(x: point.x, y: point.y - CGFloat(keyMorph.aimShift) * raw.frame.height)
+            var b = raw
+            var near = CGFloat.greatestFiniteMagnitude
+            for v in letterViews.values {
+                let f = v.frame
+                let dx = max(f.minX - point.x, 0, point.x - f.maxX)
+                let dy = max(f.minY - point.y, 0, point.y - f.maxY)
+                if dx * dx + dy * dy < near { near = dx * dx + dy * dy; b = v }
+            }
             var chosen = b
             if let r = morph.resolve(x: Double(point.x), y: Double(point.y)), let v = letterViews[r.char] { chosen = v }
             // Where the finger landed, so autocorrect can weigh a slip by its distance
             touchAt[ObjectIdentifier(chosen)] = point
-            if let c = letterOf[ObjectIdentifier(b)] { hitUnder[ObjectIdentifier(chosen)] = (c, b.frame) }
+            if let c = letterOf[ObjectIdentifier(raw)] { hitUnder[ObjectIdentifier(chosen)] = (c, raw.frame, original) }
             return chosen
         }
         return best ?? super.hitTest(point, with: event)
@@ -667,11 +733,13 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             let id = ObjectIdentifier(v)
             if let p = touchAt.removeValue(forKey: id) {
                 brain.session.noteTouch(x: Double(p.x), y: Double(p.y), keys: morph.keys)
-                let under = hitUnder.removeValue(forKey: id) ?? (c, v.frame)
+                let under = hitUnder.removeValue(forKey: id) ?? (c, v.frame, p)
                 let f = under.frame
+                // The log keeps where the finger really landed (before the aim shift), on
+                // the key geometrically under it
                 event.key = String(under.char)
-                event.dx = round3(Double((p.x - f.midX) / max(f.width, 1)))
-                event.dy = round3(Double((p.y - f.midY) / max(f.height, 1)))
+                event.dx = round3(Double((under.raw.x - f.midX) / max(f.width, 1)))
+                event.dy = round3(Double((under.raw.y - f.midY) / max(f.height, 1)))
                 event.keyW = round3(Double(f.width))
                 event.keyH = round3(Double(f.height))
             }
@@ -873,7 +941,7 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
 
     private func refreshSuggestions() {
         // Word suggestions only where the text is language: not in web addresses, email or numbers
-        suggestions = field.isLanguage ? brain.session.suggestions(before: before) : []
+        suggestions = field.isLanguage ? brain.session.suggestions(before: before, limit: Self.suggestionLimit) : []
         for (i, b) in suggestionButtons.enumerated() {
             if i < suggestions.count {
                 let s = suggestions[i]
@@ -885,7 +953,30 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
                 b.isHidden = true
             }
         }
+        layoutSuggestions()
+        suggestionStrip.setContentOffset(.zero, animated: false)
     }
+
+    /// Each suggestion as wide as its word (at least a third of the strip, so three fill
+    /// it as before); more than fit scroll sideways.
+    private func layoutSuggestions() {
+        let w = suggestionStrip.bounds.width, h = suggestionStrip.bounds.height
+        guard w > 0 else { return }
+        let minW = floor(w / 3)
+        var x: CGFloat = 0
+        for b in suggestionButtons where !b.isHidden {
+            let text = (b.title(for: .normal) ?? "") as NSString
+            let font = b.titleLabel?.font ?? .systemFont(ofSize: 16)
+            let tw = ceil(text.size(withAttributes: [.font: font]).width) + 24
+            let bw = min(max(minW, tw), w * 0.8)
+            b.frame = CGRect(x: x, y: 0, width: bw, height: h)
+            x += bw
+        }
+        suggestionStrip.contentSize = CGSize(width: max(x, w), height: h)
+    }
+
+    /// The Gestures letters: the bar holds only suggestions.
+    private var barIsSuggestionsOnly: Bool { usesGestureLayout }
 
     @objc private func tapSuggestion(_ sender: UIButton) {
         guard let host, sender.tag < suggestions.count else { return }
@@ -898,6 +989,57 @@ public final class KeyboardView: UIInputView, UIInputViewAudioFeedback {
             correctionBefore: brain.session.lastCorrection)
         if let w = edit.learned { host.didLearn(w) }
         afterEdit()
+    }
+
+    // MARK: Gestures layout
+
+    /// A long stroke across the letters: down space (down twice quickly: return), right
+    /// period, up "?" (up twice quickly: "!"). Left: a short swipe deletes a letter, a
+    /// long one the word.
+    private func stroke(_ s: Stroke) {
+        guard let host else { return }
+        UIDevice.current.playInputClick()
+        switch s {
+        case .down:
+            switch punctuationStrokes.down(at: Date(), before: host.contextBefore) {
+            case .space:
+                space()
+            case .returnReplacingSpace:
+                // The second of two quick downs: the space becomes what return does
+                host.perform(Edit(delete: 1))
+                brain.session.noteExternalInsert()
+                returnKey()
+            }
+        case .right:
+            typeCharacter(".")
+        case .left:
+            backspace()
+        case .wordLeft:
+            deleteWord()
+        case .up:
+            switch punctuationStrokes.up(at: Date(), before: host.contextBefore) {
+            case .type(let q):
+                typeCharacter(q)
+            case .replace(let delete, let insert):
+                host.perform(Edit(delete: delete, insert: insert))
+                brain.session.noteExternalInsert()
+                afterEdit()
+            }
+        }
+    }
+
+    @objc private func tapAim() {
+        UIDevice.current.playInputClick()
+        keyMorph = keyMorph.next
+        onKeyMorphChanged?(keyMorph)
+        showToast("Adaptive keys: \(keyMorph.title)")
+    }
+
+    @objc private func toggleGestureSpace(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began else { return }
+        UIDevice.current.playInputClick()
+        gestureSpace.toggle()
+        showToast(gestureSpace ? "Gestures: swipe down for space" : "Space bar")
     }
 
     @objc private func cycleProfile() {

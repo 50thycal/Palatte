@@ -77,6 +77,25 @@ public enum Layouts {
         return r
     }
 
+    /// The letters without a space bar ("Gestures": strokes type space, punctuation and
+    /// return, see `Stroke`). The three letter rows hold only letters; shift, 123 and a
+    /// wide delete share a short row below (`gestureActionRowScale` of a letter row).
+    /// There is no return key: swipe down twice quickly.
+    public static func gestureLetters() -> [[KeyDef]] {
+        let r = rows(.letters)
+        return [
+            r[0],
+            r[1],
+            // No stroke types a comma, so a flick up on M does (in place of the colon)
+            letterRow("zxcvbnm", "%-+=/;,"),
+            [KeyDef(action: .shift), KeyDef(action: .layer, label: "123", layer: .numbers),
+             KeyDef(action: .backspace, width: 2)],
+        ]
+    }
+
+    /// The Gestures layout's action row is this much of a letter row's height.
+    public static let gestureActionRowScale = 0.55
+
     /// The number pad: 1-9, then 0 with a decimal point, phone symbols or nothing.
     public static func pad(_ field: FieldTraits.Kind) -> [[KeyDef]] {
         let digits = ["123", "456", "789"].map { $0.map { KeyDef.key($0) } }

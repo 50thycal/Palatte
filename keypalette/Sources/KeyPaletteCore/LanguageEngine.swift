@@ -82,7 +82,7 @@ public final class LanguageEngine {
 
     public func isKnown(_ word: String) -> Bool {
         let w = word.lowercased()
-        return rankOf[w] != nil || learned.contains(w) || (personal[w] ?? 0) >= 2 || (lexicon?.contains(w) ?? false) || (history?.isLearned(w) ?? false)
+        return (rankOf[w] != nil && !isNoise(w)) || learned.contains(w) || (personal[w] ?? 0) >= 2 || (lexicon?.contains(w) ?? false) || (history?.isLearned(w) ?? false)
     }
 
     /// Give `word` the capitalisation pattern of `template`.
@@ -96,6 +96,19 @@ public final class LanguageEngine {
         }
         return word
     }
+
+    /// Short entries in the ranked list (from subtitles) that aren't words: "ir", "ot",
+    /// "ut", "fo", "th". Not in the 105k lexicon and not common enough to be slang a
+    /// person means, they are typos the list happened to catch. They are neither "known"
+    /// (so they get corrected: "ir" -> "it") nor correction targets.
+    public func isNoise(_ w: String) -> Bool {
+        guard w.count <= 3, let lexicon, let rank = rankOf[w] else { return false }
+        return rank >= Self.noiseMinRank && !lexicon.contains(w) && (personal[w] ?? 0) < 2
+    }
+
+    /// Short unknown entries ranked at least this low are noise (above it: "lol", "omg", "ok").
+    static let noiseMinRank = 3000
+    static let twoLetterTargetMaxRank = 300
 
     // MARK: Autocorrect
 
@@ -156,6 +169,10 @@ public final class LanguageEngine {
                 } else {
                     if c[0] != typed.bytes[0] && c[1] != typed.bytes[1] && c[0] != typed.bytes[1] { continue }
                 }
+                if isNoise(entry.text) { continue }
+                // A two-letter slip only becomes one of the most common words ("ir" -> "it",
+                // never "th" -> "tv"): with so few letters anything rarer is a guess
+                if len == 2, (rankOf[entry.text] ?? .max) >= Self.twoLetterTargetMaxRank { continue }
                 consider(entry.text, c)
             }
         }

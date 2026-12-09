@@ -138,7 +138,9 @@ enum EditDistance {
 
     /// Longest typo worth correcting, by word length.
     static func maxCost(forLength len: Int) -> Double {
-        if len <= 2 { return 0 }
+        // Two letters: only one slip onto a neighbouring key ("ir" -> "it", "tp" -> "to")
+        if len == 2 { return 0.6 }
+        if len < 2 { return 0 }
         if len == 3 { return 1 }
         if len <= 5 { return 1.3 }
         if len <= 8 { return 2 }
